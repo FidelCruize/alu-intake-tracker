@@ -1,0 +1,1037 @@
+<meta charset="utf-8">
+<title>ALU Intake Tracker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operations tool the enrollment team uses all day
+   IDEA the intake ledger: one line per applicant, commentary threaded under it, a follow-up list on top
+   PICTURE the live applicant table itself, with stage and risk readable at a glance
+   COLOUR white ground, ink #121212, slate #1a6fa0 lead, red #e3120b for risk and overdue, pale #e3ecf0 panels
+   TYPE Source Serif 4 600 display + Inter text
+   LAYOUT header strip with KPIs, tabs, then the table full width; record opens as a side drawer, full screen on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef1);--mut:light-dark(#5b6670,#9aa8b2);--line:light-dark(#d9e0e5,#26343c);--panel:light-dark(#e3ecf0,#182730);--panel2:light-dark(#f3f7f9,#14222a);--slate:light-dark(#1a6fa0,#6fb3d2);--red:light-dark(#e3120b,#ff6b5e);--amber:light-dark(#b86e00,#f2b14c);--green:light-dark(#2f7d4f,#6cc792);--chip:light-dark(#ffffff,#1c2c35)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1440px;margin:0 auto}
+header{border-bottom:1px solid var(--line);padding-block:20px 0}
+.toprow{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+.tab-red{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:13px;padding:3px 8px;margin-bottom:10px}
+h1{font:600 clamp(28px,3.4vw,40px)/1.05 "Source Serif 4",Georgia,serif;letter-spacing:-.02em;margin:0}
+.sub{color:var(--mut);margin:6px 0 0;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-left:1px solid var(--line)}
+.kpi{padding:2px 18px;border-right:1px solid var(--line);cursor:pointer;background:none;border-top:0;border-bottom:0;border-left:0;text-align:left;color:inherit;font:inherit}
+.kpi b{display:block;font:600 30px/1.1 "Source Serif 4",Georgia,serif;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mut)}
+.kpi.alert b{color:var(--red)}
+.kpi:hover span{color:var(--ink);text-decoration:underline}
+nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
+nav a{flex:none;padding:10px 14px;color:var(--mut);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
+nav a.on{color:var(--ink);border-bottom-color:var(--slate)}
+nav a .n{display:inline-block;margin-left:6px;background:var(--red);color:#fff;border-radius:10px;font-size:12px;padding:0 7px}
+main{padding-block:20px 48px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input,select,textarea,button{font:inherit;color:inherit}
+input[type=search],select,input[type=date],input[type=text],textarea{background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:16px}
+.bar input[type=search]{flex:1 1 260px}
+.bar select{flex:0 1 auto;font-size:14px;padding:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn{border:1px solid var(--slate);background:var(--slate);color:#fff;border-radius:6px;padding:9px 14px;font-weight:600;cursor:pointer;min-height:40px}
+.btn.ghost{background:none;color:var(--slate)}
+.btn.small{padding:5px 10px;min-height:32px;font-size:13px}
+.count{color:var(--mut);font-size:13px;margin-left:auto}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:12.5px;padding:10px;border-bottom:1px solid var(--line);background:var(--panel2);white-space:nowrap;cursor:pointer;user-select:none}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--panel2)}
+tbody tr:focus-visible{outline:2px solid var(--slate);outline-offset:-2px}
+.nm{font-weight:600}
+.id{color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;border-radius:4px;padding:2px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;background:var(--panel);color:var(--ink)}
+.st0{background:light-dark(#eef2f4,#1d2a31)}.st1{background:light-dark(#dbe8ee,#1f3540)}.st2{background:light-dark(#c4dbe6,#234252)}.st3{background:light-dark(#9fc6d8,#2a5468)}.st4{background:light-dark(#f6e3bd,#4a3a17)}.st5{background:var(--slate);color:#fff}.st6{background:light-dark(#1f4f66,#9fd2ea);color:light-dark(#fff,#0d1a20)}
+.closed{background:none;border:1px dashed var(--line);color:var(--mut)}
+.risk{font-weight:600;font-size:13px;white-space:nowrap}
+.risk.High{color:var(--red)}.risk.Medium{color:var(--amber)}.risk.Low{color:var(--green)}
+.risk::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.due{white-space:nowrap;font-size:13px;color:var(--mut)}
+.due.od{color:var(--red);font-weight:600}
+.reason{font-size:12.5px;color:var(--mut)}
+.stale{color:var(--red);font-weight:600}
+.more{display:flex;justify-content:center;padding:14px}
+.empty{padding:40px;text-align:center;color:var(--mut)}
+/* drawer */
+.shade{position:fixed;inset:0;background:rgba(10,20,26,.38);z-index:20}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(600px,100%);background:var(--bg);z-index:21;overflow-y:auto;border-left:1px solid var(--line);padding:20px max(22px,env(safe-area-inset-right,0px)) 40px 22px;box-shadow:-8px 0 24px rgba(0,0,0,.12)}
+.dh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.dh h2{font:600 28px/1.1 "Source Serif 4",Georgia,serif;margin:0;letter-spacing:-.01em}
+.x{background:none;border:1px solid var(--line);border-radius:6px;width:40px;height:40px;cursor:pointer;font-size:20px;line-height:1}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:16px 0;font-size:14px}
+.facts div>span:first-child{display:block;color:var(--mut);font-size:12.5px}
+.path{display:flex;gap:3px;margin:8px 0 18px}
+.path i{flex:1;height:6px;background:var(--panel);border-radius:2px}
+.path i.done{background:var(--slate)}
+.path i.now{background:var(--ink)}
+.pathl{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:-12px;margin-bottom:16px}
+.latest{background:var(--panel);border-radius:8px;padding:14px 16px;margin-bottom:18px}
+.latest h3,.form h3,.tl h3{margin:0 0 8px;font-size:13px;color:var(--mut);font-weight:600}
+.latest .act{font-weight:600;font-size:16px}
+.form{border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:20px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.form label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.form textarea{width:100%;min-height:76px;resize:vertical}
+.form select,.form input{width:100%}
+.form .row{margin-bottom:10px}
+.err{color:var(--red);font-size:13px;min-height:18px}
+.tl ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+.tl li{position:relative;padding:0 0 16px 16px}
+.tl li::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--slate)}
+.tl li.first::before{background:var(--slate)}
+.tl .meta{font-size:12.5px;color:var(--mut)}
+.tl .note{margin:2px 0}
+.tl .tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 6px;margin-right:6px;color:var(--mut)}
+.tl .new{color:var(--slate);font-weight:600}
+.linkbtn{background:none;border:0;color:var(--red);cursor:pointer;font-size:12.5px;padding:0;text-decoration:underline}
+/* insights */
+.ig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.card h3{font:600 19px/1.25 "Source Serif 4",Georgia,serif;margin:0 0 4px}
+.card p.k{color:var(--mut);font-size:13px;margin:0 0 12px}
+.hb{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:13.5px}
+.hb .t{height:16px;background:var(--panel2);border-radius:2px;position:relative}
+.hb .t i{position:absolute;left:0;top:0;bottom:0;background:var(--slate);border-radius:2px}
+.hb .t i.r{background:var(--red)}
+.hb .v{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.hb .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conv{font-size:12px;color:var(--mut);grid-column:2/4;margin-top:-4px}
+.wide{grid-column:1/-1}
+.mini td,.mini th{padding:7px 8px;font-size:13px}
+.mini th{cursor:default}
+.mini td.n{text-align:right;font-variant-numeric:tabular-nums}
+.mini th.n{text-align:right}
+.hot{color:var(--red);font-weight:600}
+.queue h3{font:600 20px/1.2 "Source Serif 4",Georgia,serif;margin:22px 0 4px}
+.queue p{color:var(--mut);margin:0 0 10px;font-size:14px}
+.dq{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.dq .card b{font:600 34px/1 "Source Serif 4",Georgia,serif;display:block;margin:6px 0}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;z-index:30;font-weight:500}
+.note-sample{font-size:12.5px;color:var(--mut);margin-top:24px}
+@media(max-width:900px){.ig{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));border-left:0;width:100%}.kpi{border-right:0;border-top:1px solid var(--line);padding:8px 0}}
+@media(max-width:700px){.stack thead{display:none}.stack tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:10px 12px;border-bottom:1px solid var(--line);gap:4px 10px}.stack td{border:0;padding:0}.stack td.hide-m{display:none}.stack td[data-l]::before{content:attr(data-l)": ";color:var(--mut);font-size:12px}.stack td.full{grid-column:1/-1}.facts,.grid2{grid-template-columns:minmax(0,1fr)}.hb{grid-template-columns:minmax(90px,120px) minmax(0,1fr) auto}}
+/* targets, week, checklist */
+.intake{border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin-bottom:18px}
+.ihead{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.ihead h3{font:600 22px/1.2 "Source Serif 4",Georgia,serif;margin:0}
+.ihead .meta{color:var(--mut);font-size:13.5px}
+.big{display:flex;flex-wrap:wrap;gap:6px 28px;margin:4px 0 14px}
+.big div b{font:600 28px/1.1 "Source Serif 4",Georgia,serif;display:block;font-variant-numeric:tabular-nums}
+.big div span{font-size:13px;color:var(--mut)}
+.prog{height:12px;background:var(--panel2);border-radius:2px;position:relative;min-width:80px}
+.prog i{position:absolute;left:0;top:0;bottom:0;background:var(--slate);border-radius:2px}
+.prog i.lo{background:var(--red)}
+.prog b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.tinput{width:64px;padding:4px 6px;font-size:14px;border:1px solid var(--line);border-radius:4px;background:var(--chip);text-align:right}
+.cl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 4px}
+.cl button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--chip);border-radius:6px;padding:8px 10px;cursor:pointer;font-size:14px;min-height:40px}
+.cl button .bx{width:16px;height:16px;border-radius:3px;border:2px solid var(--mut);flex:none}
+.cl button.Done .bx{background:var(--green);border-color:var(--green)}
+.cl button.Done{color:var(--mut)}
+.cl button.na{opacity:.55;cursor:default}
+.cl button.Pending{border-color:var(--amber)}
+.delta{font-size:12.5px;font-weight:600;white-space:nowrap}
+.delta.up{color:var(--green)}.delta.down{color:var(--red)}.delta.flat{color:var(--mut)}
+.summary{background:var(--panel);border-radius:8px;padding:14px 16px;white-space:pre-wrap;font-size:14.5px;line-height:1.6;margin:0 0 10px}
+.defs dt{font-weight:600;margin-top:10px}
+.defs dd{margin:2px 0 0;color:var(--mut);font-size:14px}
+.ibadge{display:inline-block;font-size:11.5px;font-weight:600;border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:1px;background:var(--panel);color:var(--ink);white-space:nowrap}
+.ibadge.jan{background:light-dark(#fde4e2,#4a1d1a);color:light-dark(#9b0d07,#ffb3ab)}
+@media(max-width:700px){.cl{grid-template-columns:minmax(0,1fr)}}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--chip);padding:8px 14px;font-size:14px;font-weight:600;cursor:pointer;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--slate);color:#fff}
+.grp{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;overflow:hidden}
+.gh{display:flex;align-items:center;gap:12px;width:100%;background:var(--panel2);border:0;padding:12px 14px;cursor:pointer;text-align:left;font-size:15px;flex-wrap:wrap}
+.gh .sw{width:22px;height:22px;border-radius:5px;flex:none;padding:0}
+.gh .gc{font-weight:700;font-variant-numeric:tabular-nums}
+.gh .gm{color:var(--mut);font-size:13px;margin-left:auto}
+.gh .chev{color:var(--mut);transition:transform .15s}
+.gh[aria-expanded=true] .chev{transform:rotate(180deg)}
+.grp .scroll{border:0;border-top:1px solid var(--line);border-radius:0}
+.dnav{display:flex;gap:6px;align-items:center;flex:none}
+.dnav .pos{font-size:12.5px;color:var(--mut);margin-right:4px;white-space:nowrap}
+.hchips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.hc{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.hc.bad{border-color:var(--red);color:var(--red)}
+.hc .pill{padding:0 6px}
+.play{border-left:3px solid var(--red);background:light-dark(#fff4f3,#2a1614);padding:10px 12px;margin:10px 0 14px;font-size:14px}
+.tabs2{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs2 button{border:0;background:none;padding:8px 12px;font-weight:600;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent;font-size:14px}
+.tabs2 button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--slate)}
+.tl li.sys::before{border-color:var(--line);background:var(--panel)}
+.tl li.sys .note{color:var(--mut);font-size:13.5px}
+.tl .ch{display:inline-block;font-size:12px;border-radius:4px;padding:0 6px;margin-left:6px;background:var(--panel);color:var(--ink)}
+.tl .ch.na{background:light-dark(#fde4e2,#4a1d1a);color:light-dark(#9b0d07,#ffb3ab)}
+.task{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.task .tx{flex:1}
+.task.done .tx>div:first-child{text-decoration:line-through;color:var(--mut)}
+.task .st{font-size:12px;font-weight:600;border-radius:4px;padding:1px 7px;white-space:nowrap}
+.task .st.p{background:light-dark(#f6e3bd,#4a3a17)}
+.task .st.o{background:var(--red);color:#fff}
+.task .st.d{background:var(--panel);color:var(--mut)}
+.hdrtools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:flex-end;margin-bottom:10px;font-size:13.5px}
+.hdrtools label{display:flex;gap:6px;align-items:center;color:var(--mut)}
+.hdrtools select{font-size:14px;padding:6px 8px}
+.hdrtools .seg button{padding:6px 12px;font-size:13px}
+.inboxbtn{border:1px solid var(--line);background:var(--chip);border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:13.5px}
+.inboxbtn .n{display:inline-block;margin-left:6px;background:var(--red);color:#fff;border-radius:10px;font-size:12px;padding:0 7px}
+.fbtn{border:1px solid var(--line);background:var(--chip);border-radius:6px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:14px;display:inline-flex;gap:8px;align-items:center}
+.fbtn .n{background:var(--slate);color:#fff;border-radius:10px;font-size:12px;padding:0 7px}
+.fbtn[aria-expanded=true]{border-color:var(--slate)}
+.fpanel{border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px;background:var(--panel2)}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:12px}
+.fgrid select{width:100%;font-size:14px;padding:8px}
+.flabel{font-size:12.5px;font-weight:600;color:var(--mut);margin:0 0 6px}
+.achips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.ach{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--slate);color:var(--slate);background:none;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;cursor:pointer}
+.scope{background:var(--panel);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:14px}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1.2fr) 120px minmax(0,1fr);gap:0;align-items:stretch;margin:12px 0 6px}
+.fbox{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--panel2)}
+.fbox h4{margin:0 0 6px;font-size:15px}
+.fbox ul{margin:0;padding-left:16px;font-size:13.5px;color:var(--mut)}
+.fbox.mid{border:2px solid var(--slate)}
+.farrow{display:flex;flex-direction:column;justify-content:center;gap:10px;padding:0 6px;font-size:12px;color:var(--mut);text-align:center}
+.farrow b{display:block;color:var(--ink);font-size:18px;line-height:1}
+.mailitem{border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.mailitem summary{padding:10px 12px;cursor:pointer;list-style:none}
+.mailitem summary .reason{display:block}
+.mailitem.unread summary b{color:var(--slate)}
+.mailitem pre{white-space:pre-wrap;font:14px/1.55 Inter,system-ui,sans-serif;margin:0;padding:0 12px 12px}
+@media(max-width:800px){.flow{grid-template-columns:minmax(0,1fr)}.farrow{flex-direction:row;justify-content:center;padding:8px 0}}
+.hdrtools{gap:8px}
+.hwrap{position:relative}
+.ibtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--chip);border-radius:8px;height:40px;padding:0 10px;cursor:pointer;font-weight:600;font-size:13.5px;color:var(--ink)}
+.ibtn svg{width:18px;height:18px}
+.ibtn .n{background:var(--red);color:#fff;border-radius:10px;font-size:11.5px;padding:0 6px;line-height:18px}
+.menu{position:absolute;right:0;top:46px;z-index:25;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.16);min-width:220px;padding:6px;text-align:left}
+.menu.wide{width:min(400px,calc(100vw - 32px))}
+.menu .mh{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font-weight:700;font-size:14px}
+.menu button.mi{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;background:none;padding:9px 10px;border-radius:6px;cursor:pointer;text-align:left;font-size:14px;color:var(--ink)}
+.menu button.mi:hover{background:var(--panel2)}
+.menu .mi .tx{flex:1}
+.menu .mi .reason{display:block}
+.menu .mi.unread{background:light-dark(#eef5fa,#13252f)}
+.menu .mi .dot{width:8px;height:8px;border-radius:50%;background:var(--slate);margin-top:6px;flex:none}
+.menu .mi.read .dot{background:transparent}
+.menu .sep{height:1px;background:var(--line);margin:4px 0}
+.menu .check{width:16px;color:var(--slate);font-weight:700}
+.av{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;font-size:12px;flex:none}
+.av.lg{width:52px;height:52px;font-size:18px}
+.tag2{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 6px;background:var(--panel);color:var(--mut);margin-right:6px;vertical-align:1px}
+.tag2.mention{background:light-dark(#e6effa,#1b3242);color:var(--slate)}
+.tag2.task{background:light-dark(#f6e3bd,#4a3a17);color:var(--ink)}
+.mention{color:var(--slate);font-weight:600;background:light-dark(#e6effa,#1b3242);border-radius:3px;padding:0 2px}
+.mwrap{position:relative}
+.mlist{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,.14);padding:4px;margin-top:2px}
+.mlist button{display:flex;gap:8px;align-items:center;width:100%;border:0;background:none;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;color:var(--ink);text-align:left}
+.mlist button:hover,.mlist button:focus{background:var(--panel2)}
+.mlist button span.r{margin-left:auto;color:var(--mut);font-size:12px}
+.hint{font-size:12px;color:var(--mut);margin-top:3px}
+.login{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;padding:max(6vh,24px) max(5vw,16px)}
+.login .in{max-width:880px;margin:0 auto}
+.login h2{font:600 clamp(28px,4vw,40px)/1.1 "Source Serif 4",Georgia,serif;margin:10px 0 6px;letter-spacing:-.02em}
+.ucards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:20px}
+.ucard{display:flex;gap:12px;align-items:center;border:1px solid var(--line);background:var(--chip);border-radius:12px;padding:14px;cursor:pointer;text-align:left;color:var(--ink);font:inherit}
+.ucard:hover,.ucard:focus-visible{border-color:var(--slate);box-shadow:0 0 0 3px light-dark(#dbe9f3,#17303d)}
+.ucard b{display:block;font-size:15px}
+.ucard span{font-size:13px;color:var(--mut)}
+.ucard .av{color:#fff;font-size:18px}
+.sso{margin-top:22px;border-top:1px solid var(--line);padding-top:14px;font-size:13.5px;color:var(--mut)}
+.homehd{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.homehd h2{font:600 28px/1.15 "Source Serif 4",Georgia,serif;margin:0}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--panel2);cursor:pointer;text-align:left;color:var(--ink);font:inherit}
+.tile b{display:block;font:600 30px/1.1 "Source Serif 4",Georgia,serif}
+.tile span{font-size:13px;color:var(--mut)}
+.tile.alert b{color:var(--red)}
+.hlist{list-style:none;margin:0;padding:0}
+.hlist li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.hlist li:last-child{border-bottom:0}
+.hlist .tx{flex:1;cursor:pointer}
+.howt{background:var(--panel);border-radius:10px;padding:14px 16px;margin-bottom:18px;display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.howt p{margin:4px 0 0;font-size:14px;max-width:780px}
+.howt h3{margin:0;font:600 18px/1.2 "Source Serif 4",Georgia,serif}
+@media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<header class="wrap">
+  <div class="hdrtools" id="hdrtools"></div>
+  <div class="toprow">
+    <div>
+      <span class="tab-red">Enrollment</span>
+      <h1>Intake tracker</h1>
+      <p class="sub" id="sub">Loading applicant records…</p>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <nav id="nav">
+    <a href="#home" data-t="home">Home</a>
+    <a href="#applicants" data-t="applicants">Applicants</a>
+    <a href="#followup" data-t="followup">Follow-up queue</a>
+    <a href="#tasks" data-t="tasks">My tasks</a>
+    <a href="#targets" data-t="targets">Targets</a>
+    <a href="#week" data-t="week">This week</a>
+    <a href="#insights" data-t="insights">Pipeline insights</a>
+    <a href="#quality" data-t="quality">Data &amp; definitions</a>
+  </nav>
+</header>
+<main class="wrap" id="main"><div class="empty" id="loading">Loading 640 sample applicants…</div></main>
+<div id="drawerHost"></div>
+<div id="loginHost"></div>
+
+<script>
+{
+let STAGES=[],CLOSED=[],REASONS=[],CHECK=[],INTAKES={},DEFAULT_TARGETS={},TARGETS={};
+const KEY="alu-intake-tracker-v2";
+let A=[],UPS={},OWNERS=[],RECRUITERS=[],TODAY,added=[],checks={},page=1,sortKey="priority",sortDir=-1,openId=null,editT=false;
+let groupBy=false,openG=new Set(),CURLIST=[],tlTab="all",showDone=false,taskDone={};
+const F={q:"",intake:"",country:"",programme:"",stage:"",risk:"",owner:"",funding:"",school:"",quick:"",mine:""};
+const hash=t=>{let h=7;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;return h};
+const ord=n=>n+(n%10===1&&n%100!==11?"st":n%10===2&&n%100!==12?"nd":n%10===3&&n%100!==13?"rd":"th");
+const CHANNELS=["Call","WhatsApp","Email","SMS","In person","Internal note"];
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pd=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
+const diff=(a,b)=>Math.round((pd(a)-pd(b))/864e5);
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmt=s=>{if(!s)return"";const d=pd(s);return d.getDate()+" "+MON[d.getMonth()]};
+const ls={get(k,d){try{const v=localStorage.getItem(KEY+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch(e){}}};
+let actor=ls.get("-user","Enrollment Lead");
+let xt=[],mail=[],fOpen=false,USERS=[],notifs=[],menu=null,WIN={},DEFAULT_WIN={"January 2027":39,"September 2027":39};
+const AVC=["#1a6fa0","#b5468b","#2f7d4f","#b86e00","#6a4fb3","#c0392b","#0f7b8a","#5b6670"];
+const avatar=(n,lg)=>{const ini=n.split(" ").filter(w=>w&&w!=="Team").map(w=>w[0]).join("").slice(0,2).toUpperCase();return `<span class="av ${lg?"lg":""}" style="background:${AVC[hash(n)%AVC.length]}" aria-hidden="true">${esc(ini)}</span>`};
+const roleOf=n=>n==="Enrollment Lead"?"Enrollment Lead":/Team$/.test(n)?"Team inbox":"Recruiter";
+const ICON={bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+  sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>'};
+const trim=(t,n)=>t.length>n?t.slice(0,n-1)+"…":t;
+function mentionsIn(text){const out=[];const t=" "+(text||"");USERS.forEach(u=>{const full=new RegExp("@"+u.n.replace(/ /g,"\\s+")+"\\b","i");const first=new RegExp("@"+u.n.split(" ")[0]+"(?![a-z])","i");if(full.test(t)||(!/Team$/.test(u.n)&&first.test(t)))out.push(u.n)});return [...new Set(out)]}
+function mentionHTML(text){let h=esc(text);USERS.slice().sort((a,b)=>b.n.length-a.n.length).forEach(u=>{h=h.replace(new RegExp("@("+u.n.replace(/ /g,"\\s+")+")\\b","gi"),'<span class="mention">@$1</span>')});return h}
+const role=()=>actor==="Enrollment Lead"?"lead":/Team$/.test(actor)?"team":"recruiter";
+const emailOf=n=>n.toLowerCase().replace(/[^a-z]+/g,".").replace(/\.$/,"")+"@example.org";
+// theme: Light, Dark or Auto (follows the device)
+function applyTheme(t){const r=document.documentElement;if(t)r.dataset.theme=t;else r.removeAttribute("data-theme")}
+applyTheme(ls.get("-theme",""));
+const S=i=>STAGES[i];
+const LATE=()=>[S(3),S(4)];           // Offer Made, Financial Aid Review
+const RES=()=>[S(5),S(6)];            // Place Reserved, Ready to Enrol
+const short=i=>i.replace(" 20"," '");
+
+function toast(t){document.querySelectorAll(".toast").forEach(x=>x.remove());const el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2200)}
+
+async function load(){
+  const res=await fetch("applicants.json");
+  const D=await res.json();
+  TODAY=iso(new Date());
+  const shift=diff(TODAY,D.asof);
+  const sh=s=>s?addD(s,shift):s;
+  STAGES=D.stages;CLOSED=D.closed;REASONS=D.reasons;CHECK=D.checklist;OWNERS=D.owners;
+  RECRUITERS=OWNERS.filter(o=>!/Team$/.test(o));
+  Object.entries(D.intakes).forEach(([k,v])=>INTAKES[k]={deadline:sh(v.deadline),start:sh(v.start)});
+  DEFAULT_TARGETS=D.targets;TARGETS=ls.get("-targets",JSON.parse(JSON.stringify(D.targets)));
+  A=D.applicants.map(a=>({...a,applied:sh(a.applied),stage_entered:sh(a.stage_entered),history:a.history.map(h=>({...h,date:sh(h.date)}))}));
+  D.updates.forEach(u=>{(UPS[u.applicant]=UPS[u.applicant]||[]).push({...u,date:sh(u.date),due:sh(u.due)})});
+  // stable keys, plus a contact channel and outcome for each sample update
+  Object.values(UPS).forEach(arr=>arr.forEach((u,i)=>{u.key=u.applicant+"|"+i;const h=hash(u.key);
+    const n=u.note||"";
+    if(/^(Moved|Closed)/.test(n)||/Team$/.test(u.by||"")||/committee|panel|verified|confirmed by finance|in review queue|issued/i.test(n)){u.channel="Internal note";u.outcome=null}
+    else{const na0=/no repl|no answer|no response|gone quiet/i.test(n);u.channel=na0&&/call/i.test(n)?"Call":/whatsapp/i.test(n)?"WhatsApp":/email|sent .*(pack|letter|reminder)/i.test(n)?"Email":/call|spoke|said|asked/i.test(n)?"Call":["Call","WhatsApp","Email"][h%3];
+      const na=/no repl|no answer|no response|gone quiet/i.test(n);u.outcome=na?"No answer":"Reached";u.tries=na?(/three attempts|two calls and an email/i.test(n)?3:1):0}}));
+  added=ls.get("",[]);checks=ls.get("-checks",{});taskDone=ls.get("-tasks",{});xt=ls.get("-xtasks",[]);mail=ls.get("-mail",[]);WIN=ls.get("-win",{...DEFAULT_WIN});
+  USERS=[{n:"Enrollment Lead",r:"Sees every applicant"}].concat(RECRUITERS.map(n=>({n,r:"Recruiter"}))).concat(OWNERS.filter(o=>/Team$/.test(o)).map(n=>({n,r:"Team"})));
+  if(!USERS.some(u=>u.n===actor))actor="Enrollment Lead";
+  derive();
+  notifs=ls.get("-notifs",null);
+  if(!notifs){notifs=[];const from=addD(TODAY,-6);
+    A.forEach(a=>a.ups.forEach(u=>{if(u.date>=from&&u.by&&u.by!==a.owner&&a.st==="Active")notifs.push({ts:hash(u.key||"")+pd(u.date).getTime(),to:a.owner,type:u.action&&u.owner===a.owner?"task":"update",from:u.by,applicant:a.id,date:u.date,read:u.date<addD(TODAY,-2),text:u.by+" logged an update on "+a.name+": \u201c"+trim(u.note||"",80)+"\u201d"})}));
+    notifs.sort((x,y)=>y.date<x.date?-1:y.date>x.date?1:0);ls.set("-notifs",notifs)}
+  route();
+  if(!ls.get("-session",false))showLogin();
+}
+
+function derive(){
+  const ad={};added.forEach(u=>{(ad[u.applicant]=ad[u.applicant]||[]).push(u)});
+  A.forEach(a=>{
+    const ups=(UPS[a.id]||[]).concat(ad[a.id]||[]).slice().sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:(x.ts||0)-(y.ts||0));
+    a.ups=ups;
+    let stage=a.stage,status=a.status,entered=a.stage_entered;
+    const ev=a.history.slice();
+    (ad[a.id]||[]).forEach(u=>{
+      if(CLOSED.includes(u.stage)){if(status!==u.stage)ev.push({stage:u.stage,date:u.date});status=u.stage}
+      else{if(u.stage!==stage||status!=="Active"){stage=u.stage;entered=u.date;ev.push({stage:u.stage,date:u.date})}status="Active"}
+    });
+    a.ev=ev;a.cur=stage;a.st=status;a.entered=entered;
+    const L=[...ups].reverse().find(u=>u.action||u.risk||CLOSED.includes(u.stage))||ups[ups.length-1]||{};
+    a.L=L;
+    const last=ups[ups.length-1]||{};
+    a.lastDate=last.date;
+    a.since=last.date?diff(TODAY,last.date):null;
+    a.days=diff(TODAY,entered);
+    a.risk=status==="Active"?(L.risk||"Low"):null;
+    a.reason=status==="Active"?L.reason:a.closed_reason;
+    a.action=status==="Active"?L.action:null;
+    a.aowner=status==="Active"?L.owner:null;
+    a.due=status==="Active"?L.due:null;
+    // tasks: every next action is a task. Older ones close when a newer action replaces them.
+    const tk=ups.filter(u=>u.action);
+    a.tasks=tk.map((u,i)=>({u,key:u.key||("t"+u.ts),done:taskDone[u.key||("t"+u.ts)]||(i<tk.length-1?{date:tk[i+1].date,auto:true}:null)}));
+    const lt=a.tasks[a.tasks.length-1];
+    if(status==="Active"&&lt&&lt.done&&!lt.done.auto&&L.action&&(L.key||("t"+L.ts))===lt.key){a.action=null;a.aowner=null;a.due=null}
+    // tasks assigned directly to a team member, on top of the next action
+    xt.filter(t=>t.applicant===a.id).forEach(t=>a.tasks.push({u:{action:t.title,owner:t.owner,due:t.due,date:t.date,by:t.by},key:t.key,done:taskDone[t.key]||null,extra:true}));
+    a.openTasks=a.tasks.filter(t=>!t.done&&(t.extra||t===lt)&&status==="Active");
+    a.xOver=a.tasks.some(t=>t.extra&&!t.done&&t.u.due<TODAY);
+    // contact attempts: unanswered contacts since the applicant was last reached
+    let att=0,lastCh=null;for(let i=ups.length-1;i>=0;i--){const u=ups[i];if(!u.channel||u.channel==="Internal note")continue;if(!lastCh)lastCh=u.channel;if(u.outcome==="No answer")att+=(u.tries||1);else break}
+    a.attempts=status==="Active"?att:0;a.lastCh=lastCh;
+    a.overdue=!!(a.due&&a.due<TODAY)||(status==="Active"&&a.xOver);
+    a.stale=status==="Active"&&a.since>14;
+    // checklist with local overrides
+    a.cl=null;
+    if(status==="Active"&&RES().includes(stage)){
+      const base=a.checklist||Object.fromEntries(CHECK.map(c=>[c,a.country==="Rwanda"&&/Passport|permit|Equivalence|Flight/.test(c)?"Not needed":"Pending"]));
+      a.cl={...base,...(checks[a.id]||{})};
+    }
+    a.pending=a.cl?Object.values(a.cl).filter(v=>v==="Pending").length:0;
+    const jan=a.intake===soonest();
+    let p=0;if(status==="Active"){if(a.overdue)p+=3;if(a.stale)p+=2;if(a.risk==="High")p+=3;else if(a.risk==="Medium")p+=1;if(LATE().includes(stage))p+=2;if(jan&&(LATE().includes(stage)||(stage===S(5)&&a.pending)))p+=1;if(!a.action||!a.aowner)p+=1}
+    a.prio=p;
+  });
+}
+// what the signed-in person can see: the lead sees everyone; others see applicants they own or hold a task on
+function inScope(a){return role()==="lead"||a.owner===actor||a.aowner===actor||a.tasks.some(t=>!t.done&&t.u.owner===actor)}
+function SA(){return role()==="lead"?A:A.filter(inScope)}
+function notify(to,applicant,title,due){
+  if(!to||to===actor)return false;
+  const a=A.find(x=>x.id===applicant);
+  mail.unshift({ts:Date.now(),to,email:emailOf(to),from:actor,date:TODAY,applicant,read:false,
+    subject:"New task: "+title+" ("+a.name+")",
+    body:"Hi "+to.split(" ")[0]+",\n\n"+actor+" has assigned you a task.\n\nApplicant: "+a.name+" ("+a.id+")\nProgramme: "+a.programme+", "+a.intake+" intake\nCurrent stage: "+(a.st==="Active"?a.cur:a.st)+"\n\nTask: "+title+"\nDue: "+fmt(due)+"\n\nOpen the applicant in the tracker to see the full history and mark the task done."});
+  ls.set("-mail",mail);return true;
+}
+function fanout(text,applicant,kind,assignee,taskTitle){
+  const a=A.find(x=>x.id===applicant);const sent=new Set([actor]);const who=[];
+  const add=(to,type,msg)=>{if(!to||sent.has(to)||!USERS.some(u=>u.n===to))return;sent.add(to);who.push(to);notifs.unshift({ts:Date.now()+Math.random(),to,type,from:actor,applicant,date:TODAY,read:false,text:msg})};
+  if(assignee)add(assignee,"task",actor+" assigned you a task on "+a.name+": "+trim(taskTitle||"",80));
+  mentionsIn(text).forEach(n=>add(n,"mention",actor+" mentioned you on "+a.name+": “"+trim(text,90)+"”"));
+  add(a.owner,"update",actor+(kind==="task"?" added a task":" logged an update")+" on "+a.name+", who you look after: “"+trim(text,80)+"”");
+  ls.set("-notifs",notifs);return who;
+}
+function soonest(){return Object.keys(INTAKES).sort((x,y)=>INTAKES[x].start<INTAKES[y].start?-1:1)[0]}
+function save(){ls.set("",added);derive()}
+
+/* ---------- KPIs ---------- */
+function headerTools(){
+  const mine=notifs.filter(n=>n.to===actor);
+  const unread=mine.filter(n=>!n.read).length;
+  const mailUnread=mail.filter(m=>m.to===actor&&!m.read).length;
+  const th=ls.get("-theme","");
+  const thIcon=th==="dark"?ICON.moon:th==="light"?ICON.sun:ICON.auto;
+  const A2=A.find.bind(A);
+  const bell=menu==="bell"?`<div class="menu wide" role="menu"><div class="mh">Notifications${unread?`<button class="linkbtn" id="markAll" style="color:var(--slate)">Mark all read</button>`:""}</div>
+    ${mine.length?mine.slice(0,15).map(n=>{const a=A2(x=>x.id===n.applicant);return `<button class="mi ${n.read?"read":"unread"}" data-notif="${n.ts}" role="menuitem"><span class="dot"></span>${avatar(n.from)}<span class="tx"><span class="tag2 ${n.type}">${n.type==="mention"?"Mention":n.type==="task"?"Task":"Update"}</span>${esc(n.text)}<span class="reason">${fmt(n.date)}${a?" · "+esc(a.id):""}</span></span></button>`}).join(""):`<p class="reason" style="padding:8px 10px">Nothing yet. You are notified when someone @mentions you, assigns you a task, or updates an applicant you look after.</p>`}
+    <div class="sep"></div><button class="mi" id="inbox"><span class="tx">Email inbox${mailUnread?` · ${mailUnread} unread`:""}<span class="reason">${esc(emailOf(actor))}</span></span></button></div>`:"";
+  const theme=menu==="theme"?`<div class="menu" role="menu">${[["light","Light",ICON.sun],["dark","Dark",ICON.moon],["","Auto (match device)",ICON.auto]].map(([v,l,ic])=>`<button class="mi" data-theme-set="${v}" role="menuitemradio" aria-checked="${th===v}"><span class="check">${th===v?"✓":""}</span><span style="width:18px;height:18px;display:inline-flex">${ic}</span><span class="tx">${l}</span></button>`).join("")}</div>`:"";
+  const prof=menu==="profile"?`<div class="menu" role="menu"><div class="mh" style="gap:10px;justify-content:flex-start">${avatar(actor)}<span><b>${esc(actor)}</b><span class="reason" style="display:block;font-weight:400">${esc(roleOf(actor))} · ${esc(emailOf(actor))}</span></span></div><div class="sep"></div>
+    <button class="mi" data-go="home"><span class="tx">My home</span></button><button class="mi" data-go="tasks"><span class="tx">My tasks</span></button><div class="sep"></div>
+    <button class="mi" id="switchUser"><span class="tx">Switch user</span></button><button class="mi" id="signOut"><span class="tx">Sign out</span></button></div>`:"";
+  document.getElementById("hdrtools").innerHTML=`
+   <div class="hwrap"><button class="ibtn" id="bellBtn" aria-label="Notifications, ${unread} unread" aria-expanded="${menu==="bell"}">${ICON.bell}${unread?`<span class="n">${unread}</span>`:""}</button>${bell}</div>
+   <div class="hwrap"><button class="ibtn" id="themeBtn" aria-label="Colour theme" aria-expanded="${menu==="theme"}">${thIcon}<span aria-hidden="true">▾</span></button>${theme}</div>
+   <div class="hwrap"><button class="ibtn" id="profBtn" aria-label="Account menu" aria-expanded="${menu==="profile"}">${avatar(actor)}<span>${esc(actor)}</span><span aria-hidden="true">▾</span></button>${prof}</div>`;
+}
+function showLogin(){
+  menu=null;
+  const card=u=>{const own=A.filter(a=>a.owner===u.n&&a.st==="Active").length;const open=A.reduce((s,a)=>s+(a.openTasks||[]).filter(t=>t.u.owner===u.n).length,0);
+    return `<button class="ucard" data-login="${esc(u.n)}">${avatar(u.n,1)}<span style="flex:1"><b>${esc(u.n)}</b><span>${esc(roleOf(u.n))}${u.n==="Enrollment Lead"?" · sees every applicant":own?" · "+own+" active applicants":""} · ${open} open tasks</span></span></button>`};
+  document.getElementById("loginHost").innerHTML=`<div class="login" role="dialog" aria-modal="true" aria-label="Sign in"><div class="in">
+    <span class="tab-red">Enrollment</span><h2>Sign in to the intake tracker</h2>
+    <p class="sub">Choose who you are. Each person sees their own applicants, tasks and notifications. The Enrollment Lead sees the whole team.</p>
+    <div class="ucards">${USERS.map(card).join("")}</div>
+    <p class="sso">Prototype: pick any team member to try their view. In production you sign in with your work account (single sign-on), and the server decides what you can see.</p>
+  </div></div>`;
+  const f=document.querySelector(".ucard");if(f)f.focus();
+}
+function signIn(n){actor=n;ls.set("-user",n);ls.set("-session",true);F.mine="";page=1;document.getElementById("loginHost").innerHTML="";closeRecord();if(location.hash!=="#home")location.hash="home";else route();toast("Signed in as "+n)}
+function myOpen(){const out=[];A.forEach(a=>(a.openTasks||[]).forEach(t=>{if(t.u.owner===actor)out.push({a,t})}));return out}
+function kpis(){
+  headerTools();
+  const act=SA().filter(a=>a.st==="Active");
+  const q=act.filter(a=>a.prio>=4).length;
+  const od=act.filter(a=>a.overdue).length;
+  const live=soonest();
+  const tgt=Object.values(TARGETS[live]||{}).reduce((s,v)=>s+(+v||0),0);
+  const rsv=A.filter(a=>a.st==="Active"&&a.intake===live&&RES().includes(a.cur)).length;
+  const wk=Math.max(0,Math.ceil(diff(INTAKES[live].start,TODAY)/7));
+  const mt=myOpen().length;
+  document.getElementById("kpis").innerHTML=
+   `<button class="kpi" data-go="targets"><b>${rsv}<span style="font-size:18px;color:var(--mut)"> / ${tgt}</span></b><span>${esc(live)} places reserved · ${wk} weeks to start</span></button>`+
+   `<button class="kpi alert" data-go="followup"><b>${q}</b><span>Need follow-up now${role()==="lead"?"":" (yours)"}</span></button>`+
+   `<button class="kpi alert" data-quick="overdue"><b>${od}</b><span>Overdue tasks${role()==="lead"?"":" (yours)"}</span></button>`+
+   (role()==="lead"?`<button class="kpi" data-go="applicants"><b>${act.length}</b><span>Active applicants, both intakes</span></button>`:`<button class="kpi" data-go="tasks"><b>${mt}</b><span>Open tasks assigned to you</span></button>`);
+  document.querySelector('nav a[data-t=followup]').innerHTML='Follow-up queue<span class="n">'+q+'</span>';
+  document.querySelector('nav a[data-t=tasks]').innerHTML='My tasks'+(mt?'<span class="n">'+mt+'</span>':'');
+  document.getElementById("sub").textContent=A.length+" fictional applicants across the "+Object.keys(INTAKES).join(" and ")+" intakes · sample data, dates shown relative to today";
+}
+
+/* ---------- filtering ---------- */
+function uniq(k){return[...new Set(A.map(a=>a[k]).filter(Boolean))].sort()}
+function matches(a){
+  if(F.q){const q=F.q.toLowerCase();if(!(a.name.toLowerCase().includes(q)||a.id.toLowerCase().includes(q)||(a.high_school||"").toLowerCase().includes(q)||(a.L.note||"").toLowerCase().includes(q)))return false}
+  if(F.mine&&a.owner!==actor&&a.aowner!==actor)return false;
+  if(F.intake&&a.intake!==F.intake)return false;
+  if(F.country&&a.country!==F.country)return false;
+  if(F.programme&&a.programme!==F.programme)return false;
+  if(F.stage){if(F.stage==="__closed"){if(a.st==="Active")return false}else if(a.cur!==F.stage||a.st!=="Active")return false}
+  if(F.risk&&a.risk!==F.risk)return false;
+  if(F.owner&&a.owner!==F.owner&&a.aowner!==F.owner)return false;
+  if(F.funding&&a.funding!==F.funding)return false;
+  if(F.school&&a.school_type!==F.school)return false;
+  const q=F.quick;
+  if(q==="overdue"&&!a.overdue)return false;
+  if(q==="stale"&&!a.stale)return false;
+  if(q==="high"&&a.risk!=="High")return false;
+  if(q==="awaiting"&&!(a.st==="Active"&&LATE().includes(a.cur)))return false;
+  if(q==="prearrival"&&!(a.st==="Active"&&a.pending))return false;
+  if(q==="rolled"&&!a.rolled_from)return false;
+  if(q==="noowner"&&!(a.st==="Active"&&(!a.action||!a.aowner)))return false;
+  if(q==="noschool"&&a.high_school)return false;
+  if(q==="active"&&a.st!=="Active")return false;
+  if(q==="attempts"&&!(a.attempts>=2))return false;
+  return true;
+}
+function sorted(list){
+  const k=sortKey,d=sortDir;
+  const val=a=>k==="priority"?a.prio*1000+(a.since||0):k==="name"?a.name:k==="country"?a.country:k==="stage"?(a.st==="Active"?STAGES.indexOf(a.cur):-1):k==="due"?(a.due||"9999"):k==="update"?(a.lastDate||""):0;
+  return list.slice().sort((x,y)=>{const a=val(x),b=val(y);return(a<b?-1:a>b?1:0)*d});
+}
+function stagePill(a){
+  if(a.st!=="Active")return `<span class="pill closed">${esc(a.st)}</span>`;
+  return `<span class="pill st${STAGES.indexOf(a.cur)}">${esc(a.cur)}</span>`;
+}
+function ib(a){return `<span class="ibadge ${a.intake===soonest()?"jan":""}">${esc(short(a.intake))}</span>`}
+function riskCell(a){return a.risk?`<span class="risk ${a.risk}">${a.risk}</span>${a.reason?`<div class="reason">${esc(a.reason)}</div>`:""}`:`<span class="reason">${esc(a.reason||"Closed")}</span>`}
+function actionCell(a){
+  if(a.st!=="Active")return `<span class="reason">None</span>`;
+  if(!a.action)return `<span class="hot">No next action</span>`;
+  return `<div>${esc(a.action)}</div><div class="due ${a.overdue?"od":""}">${esc(a.aowner||"No owner")} · ${a.overdue?"overdue since ":"due "}${fmt(a.due)}</div>`;
+}
+function rows(list){
+  return list.map(a=>`<tr tabindex="0" data-id="${esc(a.id)}">
+    <td class="full"><div class="nm">${esc(a.name)}${ib(a)}</div><div class="id">${esc(a.id)} · ${esc(a.programme.replace(/^B(Sc|A) /,""))}</div></td>
+    <td data-l="Country" class="hide-m">${esc(a.country)}</td>
+    <td data-l="School" class="hide-m">${a.high_school?esc(a.high_school):'<span class="hot">Missing</span>'}<div class="reason">${esc(a.school_type)}</div></td>
+    <td>${stagePill(a)}<div class="reason">${a.st==="Active"?a.days+" days in stage"+(a.pending?" · "+a.pending+" pre-arrival pending":""):""}</div></td>
+    <td>${riskCell(a)}</td>
+    <td class="full">${actionCell(a)}</td>
+    <td data-l="Last update" class="hide-m"><span class="${a.stale?"stale":""}">${a.since===0?"Today":a.since+"d ago"}</span></td>
+  </tr>`).join("");
+}
+const TH=[["name","Applicant"],["country","Country"],["","High school"],["stage","Stage"],["","Risk"],["due","Next action"],["update","Last update"]];
+function tableHTML(list,limit){
+  return `<div class="scroll"><table class="stack"><thead><tr>${TH.map(([k,l])=>`<th data-sort="${k}">${l}${sortKey===k?(sortDir>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead><tbody>${list.length?rows(list.slice(0,limit)):`<tr><td colspan="7" class="empty">No applicants match these filters.</td></tr>`}</tbody></table></div>`;
+}
+function opt(v,l,cur){return `<option value="${esc(v)}"${v===cur?" selected":""}>${esc(l)}</option>`}
+
+/* ---------- Applicants ---------- */
+const QUICK=[["active","Active only"],["overdue","Overdue task"],["stale","No update 14+ days"],["attempts","2+ unanswered contacts"],["high","High risk"],["awaiting","Offer made, no place reserved"],["prearrival","Pre-arrival items pending"],["rolled","Rolled over from January"],["noowner","Missing next action or owner"],["noschool","No high school recorded"]];
+const FL={intake:"Intake",country:"Country",programme:"Programme",stage:"Stage",risk:"Risk",owner:"Owner",funding:"Funding",school:"School type",quick:"View"};
+function activeFilters(){return Object.keys(FL).filter(k=>F[k])}
+function viewApplicants(){
+  const pool=SA();
+  const list=sorted(pool.filter(matches));
+  const lim=page*50;
+  const sel=(k,label,vals)=>`<select data-f="${k}" aria-label="${label}">${opt("",label,F[k])}${vals.map(v=>Array.isArray(v)?opt(v[0],v[1],F[k]):opt(v,v,F[k])).join("")}</select>`;
+  CURLIST=list.map(a=>a.id);
+  const af=activeFilters();
+  const lab=k=>k==="quick"?(QUICK.find(q=>q[0]===F.quick)||[0,F.quick])[1]:k==="stage"&&F.stage==="__closed"?"Closed":F[k];
+  return `${role()==="lead"?"":`<div class="scope">Signed in as <b>${esc(actor)}</b>. You see the ${pool.length} applicants you own or hold a task on. The Enrollment Lead sees everyone.</div>`}
+  <div class="bar">
+    ${role()==="lead"?`<div class="seg" role="group" aria-label="Whose applicants"><button data-mine="" aria-pressed="${!F.mine}">All</button><button data-mine="1" aria-pressed="${!!F.mine}">Mine</button></div>`:""}
+    <input type="search" id="q" placeholder="Search name, ID, school or commentary" value="${esc(F.q)}">
+    <button class="fbtn" id="fT" aria-expanded="${fOpen}">Filters${af.length?`<span class="n">${af.length}</span>`:""} <span aria-hidden="true">${fOpen?"▴":"▾"}</span></button>
+    <button class="chip" id="grpT" aria-pressed="${groupBy}">Group by stage</button>
+    <span class="count">${list.length} of ${pool.length} applicants</span>
+  </div>
+  ${fOpen?`<div class="fpanel"><div class="fgrid">
+    ${sel("intake","Both intakes",Object.keys(INTAKES))}
+    ${sel("country","All countries",uniq("country"))}
+    ${sel("programme","All programmes",uniq("programme"))}
+    ${sel("stage","All stages",STAGES.concat([["__closed","Closed (withdrawn, deferred, not admitted)"]]))}
+    ${sel("risk","Any risk",["High","Medium","Low"])}
+    ${sel("owner","Any owner",OWNERS)}
+    ${sel("funding","Any funding",uniq("funding"))}
+    ${sel("school","Any school type",["International","Private","Public"])}
+  </div><p class="flabel">Quick views</p><div class="chips">${QUICK.map(([k,l])=>`<button class="chip" data-quick="${k}" aria-pressed="${F.quick===k}">${l}</button>`).join("")}</div>
+  <div class="bar" style="margin:0"><button class="btn small" id="fDone">Done</button><button class="btn small ghost" id="clear">Clear all filters</button></div></div>`:""}
+  ${af.length?`<div class="achips">${af.map(k=>`<button class="ach" data-rm="${k}" aria-label="Remove ${esc(FL[k])} filter">${esc(FL[k])}: ${esc(lab(k))} <span aria-hidden="true">×</span></button>`).join("")}${af.length>1?`<button class="linkbtn" id="clear" style="color:var(--slate)">Clear all</button>`:""}</div>`:""}
+  ${groupBy?groupedHTML(list):tableHTML(list,lim)+(list.length>lim?`<div class="more"><button class="btn ghost" id="more">Show 50 more (${list.length-lim} left)</button></div>`:"")}`;
+}
+function groupedHTML(list){
+  const gs=STAGES.map((s,i)=>({k:s,cls:"st"+i,l:list.filter(a=>a.st==="Active"&&a.cur===s)})).concat([{k:"Closed",cls:"closed",l:list.filter(a=>a.st!=="Active")}]);
+  CURLIST=gs.flatMap(g=>g.l.map(a=>a.id));
+  return gs.map(g=>{const open=openG.has(g.k);const od=g.l.filter(a=>a.overdue).length,hi=g.l.filter(a=>a.risk==="High").length,ow=new Set(g.l.map(a=>a.owner)).size;
+    return `<section class="grp"><button class="gh" data-g="${esc(g.k)}" aria-expanded="${open}"><span class="pill sw ${g.cls}"></span><b>${esc(g.k)}</b><span class="gc">${g.l.length}</span><span class="gm">${g.k==="Closed"?"withdrawn, not admitted or deferred":`${od} overdue · ${hi} high risk · ${ow} recruiter${ow===1?"":"s"}`}</span><span class="chev">▾</span></button>
+    ${open?tableHTML(g.l,25)+(g.l.length>25?`<div class="more"><button class="btn ghost" data-gstage="${esc(g.k)}">See all ${g.l.length} as a list</button></div>`:""):""}</section>`}).join("");
+}
+
+/* ---------- Follow-up ---------- */
+const GROUPS=()=>{
+  const act=SA().filter(a=>a.st==="Active"),live=soonest();
+  const late=a=>LATE().includes(a.cur)&&a.risk!=="Low";
+  return [
+    ["Overdue next actions","The agreed next step has passed its due date. Oldest first.","overdue",act.filter(a=>a.overdue).sort((x,y)=>x.due<y.due?-1:1)],
+    [live+": place reserved, pre-arrival items pending","Classes start soon. Each of these students still has documents or travel to sort.","prearrival",act.filter(a=>!a.overdue&&a.intake===live&&a.pending).sort((x,y)=>y.pending-x.pending)],
+    ["Offer made or in aid review, flagged at risk","Closest to reserving a place and most likely to be lost. Highest priority first.","awaiting",act.filter(a=>!a.overdue&&!(a.intake===live&&a.pending)&&late(a)).sort((x,y)=>y.prio-x.prio)],
+    ["No update in 14+ days","Records that have gone quiet. Longest silence first.","stale",act.filter(a=>!a.overdue&&!(a.intake===live&&a.pending)&&!late(a)&&a.stale).sort((x,y)=>y.since-x.since)],
+    ["Missing a next action or owner","Nobody is clearly responsible for these.","noowner",act.filter(a=>!a.overdue&&!a.stale&&!(a.intake===live&&a.pending)&&!late(a)&&(!a.action||!a.aowner))]
+  ];
+};
+function viewFollowup(){
+  const G=GROUPS();CURLIST=G.flatMap(g=>g[3].map(a=>a.id));
+  return `<div class="queue">${G.map(([t,p,q,l])=>`<h3>${esc(t)} · ${l.length}</h3><p>${p}</p>${tableHTML(l,12)}${l.length>12?`<div class="more"><button class="btn ghost" data-quick="${q}">See all ${l.length} in Applicants</button></div>`:""}`).join("")}</div>`;
+}
+
+/* ---------- Home ---------- */
+function viewHome(){
+  const h=new Date().getHours(),greet=h<12?"Good morning":h<17?"Good afternoon":"Good evening";
+  const mine=myOpen();const od=mine.filter(x=>x.t.u.due<TODAY),today=mine.filter(x=>x.t.u.due===TODAY);
+  const nts=notifs.filter(n=>n.to===actor);const un=nts.filter(n=>!n.read).length;
+  const scope=SA().filter(a=>a.st==="Active");
+  const att=scope.slice().sort((x,y)=>y.prio-x.prio).slice(0,8);
+  CURLIST=att.map(a=>a.id);
+  const lead=role()==="lead",live=soonest();
+  const tgt=Object.values(TARGETS[live]||{}).reduce((s,v)=>s+(+v||0),0),rsv=A.filter(a=>a.st==="Active"&&a.intake===live&&RES().includes(a.cur)).length;
+  const tiles=lead?[["targets","",rsv+" / "+tgt,live+" places reserved"],["followup","alert",scope.filter(a=>a.prio>=4).length,"Applicants need follow-up now"],["applicants","alert",scope.filter(a=>a.overdue).length,"Overdue tasks across the team"],["bell","",un,"Unread notifications"]]
+    :[["tasks","",mine.length,"Open tasks assigned to you"],["tasks","alert",od.length,"Of them overdue"],["applicants","",scope.length,"Active applicants you look after"],["bell","",un,"Unread notifications"]];
+  const taskList=od.concat(today).concat(mine.filter(x=>x.t.u.due>TODAY).sort((x,y)=>x.t.u.due<y.t.u.due?-1:1)).slice(0,7);
+  return `<div class="homehd">${avatar(actor,1)}<div><h2>${greet}, ${esc(actor.split(" ")[0]==="Enrollment"?"team lead":actor.split(" ")[0])}</h2><div class="sub">${esc(roleOf(actor))} · ${lead?"you see every applicant":"you see the applicants you look after"}</div></div></div>
+  <div class="tiles">${tiles.map(([go,cls,v,l])=>`<button class="tile ${cls}" ${go==="bell"?'id="tileBell"':`data-go="${go}"`}><b>${v}</b><span>${esc(l)}</span></button>`).join("")}</div>
+  <div class="ig">
+    <div class="card"><h3>${lead?"Your tasks":"Your tasks, most urgent first"}</h3><p class="k">${od.length} overdue · ${today.length} due today</p>${taskList.length?`<ul class="hlist">${taskList.map(({a,t})=>`<li><span class="tx" data-open="${esc(a.id)}"><b>${esc(t.u.action)}</b><span class="reason" style="display:block">${esc(a.name)} · <span class="due ${t.u.due<TODAY?"od":""}">${t.u.due<TODAY?"overdue since ":"due "}${fmt(t.u.due)}</span></span></span><button class="btn small ghost" data-done="${esc(t.key)}">Done</button></li>`).join("")}</ul>`:`<p class="reason">No open tasks. Nice.</p>`}<p><a href="#tasks" class="linkbtn" style="color:var(--slate)">All my tasks</a></p></div>
+    <div class="card"><h3>Latest notifications</h3><p class="k">Mentions, tasks assigned to you and updates on your applicants</p>${nts.length?`<ul class="hlist">${nts.slice(0,6).map(n=>`<li>${avatar(n.from)}<span class="tx" data-notif2="${n.ts}"><span class="tag2 ${n.type}">${n.type==="mention"?"Mention":n.type==="task"?"Task":"Update"}</span>${n.read?"":"<b>"}${esc(trim(n.text,120))}${n.read?"":"</b>"}<span class="reason" style="display:block">${fmt(n.date)}</span></span></li>`).join("")}</ul>`:`<p class="reason">No notifications yet.</p>`}</div>
+    <div class="card wide"><h3>${lead?"Applicants needing attention across the team":"Your applicants needing attention"}</h3><p class="k">Highest follow-up priority first</p>${tableHTML(att,8)}</div>
+  </div>`;
+}
+
+/* ---------- My tasks ---------- */
+function viewTasks(){
+  const mine=myOpen().sort((x,y)=>x.t.u.due<y.t.u.due?-1:1);
+  CURLIST=mine.map(x=>x.a.id);
+  const wk=addD(TODAY,7);
+  const g=[["Overdue",mine.filter(x=>x.t.u.due<TODAY)],["Due in the next 7 days",mine.filter(x=>x.t.u.due>=TODAY&&x.t.u.due<=wk)],["Later",mine.filter(x=>x.t.u.due>wk)]];
+  const row=({a,t})=>`<tr tabindex="0" data-id="${esc(a.id)}"><td class="full"><div class="nm">${esc(t.u.action)}</div><div class="id">${esc(a.name)} · ${esc(a.id)} · set by ${esc(t.u.by||"")} on ${fmt(t.u.date)}</div></td><td>${stagePill(a)}</td><td><span class="due ${t.u.due<TODAY?"od":""}">${t.u.due<TODAY?"Overdue since ":"Due "}${fmt(t.u.due)}</span></td><td><button class="btn small" data-done="${esc(t.key)}">Mark done</button></td></tr>`;
+  let team="";
+  if(role()==="lead"){
+    const by={};A.forEach(a=>(a.openTasks||[]).forEach(t=>{const o=t.u.owner||"(no owner)";by[o]=by[o]||{n:0,od:0};by[o].n++;if(t.u.due<TODAY)by[o].od++}));
+    team=`<div class="card" style="margin-bottom:18px"><h3>Open tasks across the team</h3><p class="k">Every open task by the person responsible. Sign in as a team member to see their list.</p><div class="scroll"><table class="mini"><thead><tr><th>Owner</th><th class="n">Open</th><th class="n">Overdue</th></tr></thead><tbody>${Object.entries(by).sort((a,b)=>b[1].od-a[1].od).map(([o,v])=>`<tr><td>${esc(o)}</td><td class="n">${v.n}</td><td class="n ${v.od>=20?"hot":""}">${v.od}</td></tr>`).join("")}</tbody></table></div></div>`;
+  }
+  return team+`<div class="queue"><p>Tasks assigned to <b>${esc(actor)}</b>. Open an applicant to add a task for someone else. They get an email the moment it is assigned.</p>${mine.length?g.map(([t,l])=>l.length?`<h3>${t} · ${l.length}</h3><div class="scroll"><table class="stack"><tbody>${l.slice(0,40).map(row).join("")}</tbody></table></div>${l.length>40?`<p class="reason">Showing 40 of ${l.length}.</p>`:""}`:"").join(""):`<div class="empty">No open tasks assigned to ${esc(actor)}.</div>`}</div>`;
+}
+
+/* ---------- Targets ---------- */
+function viewTargets(){
+  const act=A.filter(a=>a.st==="Active");
+  const te=ls.get("-tedit",null);
+  const how=`<div class="howt"><div><h3>How targets are set</h3><p>Each programme has a target number of reserved places for each intake, agreed with leadership from last year's results and campus capacity. Progress counts students at Place Reserved or Ready to Enrol. The line on each bar shows where the intake should be by now if places arrive evenly across the recruitment window, so a red bar means behind pace, not just behind target.</p><p class="reason">${te?"Last changed by "+esc(te.by)+" on "+fmt(te.date)+".":"Using the default sample targets."} ${role()==="lead"?"":"Only the Enrollment Lead can change targets."}</p></div>${role()==="lead"?(editT?`<div class="bar" style="margin:0"><button class="btn" id="saveT">Save targets</button><button class="btn ghost" id="cancelT">Cancel</button></div>`:`<button class="btn" id="editT">Edit targets</button>`):""}</div>`;
+  return how+Object.keys(INTAKES).map(ik=>{
+    const I=INTAKES[ik],wk=Math.max(0,diff(I.start,TODAY)/7),open=I.deadline>=TODAY;
+    // pace: a recruitment window of about 9 months before classes start; expected share reserved grows with time elapsed
+    const W=(+WIN[ik]||39)*7;const exp=Math.round(100*Math.min(1,Math.max(0,(W-diff(I.start,TODAY))/W)));
+    const progs=Object.keys(DEFAULT_TARGETS[ik]);
+    const rows=progs.map(p=>{
+      const g=act.filter(a=>a.intake===ik&&a.programme===p);
+      const r=g.filter(a=>RES().includes(a.cur)).length;
+      const pipe=g.filter(a=>LATE().includes(a.cur)).length;
+      const t=+TARGETS[ik][p]||0;
+      const pct=t?Math.round(100*r/t):0;
+      return{p,t,r,pipe,gap:Math.max(0,t-r),pct,behind:pct<exp-10};
+    });
+    const T=rows.reduce((s,x)=>({t:s.t+x.t,r:s.r+x.r,pipe:s.pipe+x.pipe,gap:s.gap+x.gap}),{t:0,r:0,pipe:0,gap:0});
+    const res=act.filter(a=>a.intake===ik&&a.cl);
+    const pend=CHECK.map(c=>({l:c,v:res.filter(a=>a.cl[c]==="Pending").length})).sort((x,y)=>y.v-x.v);
+    const perWeek=wk>0?(T.gap/wk).toFixed(1):"–";
+    const verdict=T.gap===0?"Target reached":wk<=0?"Intake has started":`${T.gap} more places needed · about ${perWeek} a week`;
+    return `<section class="intake">
+      <div class="ihead"><h3>${esc(ik)}</h3><div class="meta">Application deadline ${fmt(I.deadline)}${open?"":" (closed)"} · classes start ${fmt(I.start)} · ${Math.round(wk)} weeks away</div>
+        <div class="meta">${editT?`<label>Recruitment window <input class="tinput" type="number" min="4" max="78" data-win="${esc(ik)}" value="${+WIN[ik]||39}"> weeks before classes start</label>`:`Pace line assumes a ${+WIN[ik]||39}-week recruitment window${role()==="lead"?` · <button class="linkbtn" style="color:var(--slate)" id="editT">Edit</button>`:""}`}</div></div>
+      <div class="big">
+        <div><b>${T.r} / ${T.t}</b><span>places reserved against target</span></div>
+        <div><b class="${T.t&&100*T.r/T.t<exp-10?"hot":""}">${T.t?Math.round(100*T.r/T.t):0}%</b><span>of target · expected about ${exp}% by now</span></div>
+        <div><b class="${T.gap?"hot":""}">${T.gap}</b><span>${esc(verdict)}</span></div>
+        <div><b>${T.pipe}</b><span>offers or aid decisions still open</span></div>
+      </div>
+      <div class="scroll"><table class="mini"><thead><tr><th>Programme</th><th class="n">Target</th><th class="n">Reserved</th><th style="width:28%">Progress · line = expected by now</th><th class="n">Gap</th><th class="n">Open offers and aid</th></tr></thead><tbody>
+      ${rows.map(x=>`<tr><td>${esc(x.p)}</td><td class="n">${editT?`<input class="tinput" type="number" min="0" data-ti="${esc(ik)}|${esc(x.p)}" value="${x.t}">`:x.t}</td><td class="n">${x.r}</td><td><div class="prog"><i class="${x.behind?"lo":""}" style="width:${Math.min(100,x.pct)}%"></i><b style="left:${exp}%" title="Expected by now"></b></div><span class="reason">${x.pct}%${x.behind?" · behind pace":""}</span></td><td class="n ${x.gap?"hot":""}">${x.gap}</td><td class="n">${x.pipe}${wk<=8&&x.gap&&x.pipe<x.gap*2?' <span class="reason">(thin)</span>':""}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${res.length?`<h3 style="margin:16px 0 6px;font-size:14px">Pre-arrival items still pending · ${res.filter(a=>a.pending).length} of ${res.length} reserved students have at least one</h3>${hb(pend,Math.max(1,...pend.map(x=>x.v)))}`:""}
+    </section>`;
+  }).join("")+`<div class="bar">${editT?`<button class="btn" id="saveT">Save targets</button><button class="btn ghost" id="cancelT">Cancel</button><button class="btn ghost" id="resetT">Restore default targets</button>`:role()==="lead"?`<button class="btn ghost" id="editT">Edit targets</button>`:""}<span class="count">Targets are sample figures. Edits are saved in this browser only.</span></div>`;
+}
+
+/* ---------- This week ---------- */
+function inWin(d,from,to){return d>from&&d<=to}
+function viewWeek(){
+  const t0=addD(TODAY,-7),t1=addD(TODAY,-14);
+  const cnt=(test,from,to)=>A.reduce((s,a)=>s+a.ev.filter(e=>test(e)&&inWin(e.date,from,to)).length,0);
+  const metrics=[["New applications",e=>e.stage===S(0)],["Applications submitted",e=>e.stage===S(1)],["Moved to FIT Challenge",e=>e.stage===S(2)],["Offers made",e=>e.stage===S(3)],["Places reserved",e=>e.stage===S(5)],["Ready to enrol",e=>e.stage===S(6)],["Withdrawn",e=>e.stage==="Withdrawn"]];
+  const ups=(from,to)=>A.reduce((s,a)=>s+a.ups.filter(u=>inWin(u.date,from,to)).length,0);
+  const rowsM=metrics.map(([l,f])=>({l,a:cnt(f,t0,TODAY),b:cnt(f,t1,t0),bad:l==="Withdrawn"})).concat([{l:"Updates logged",a:ups(t0,TODAY),b:ups(t1,t0)}]);
+  const dl=(a,b,bad)=>{const d=a-b;if(!d)return`<span class="delta flat">no change</span>`;const good=bad?d<0:d>0;return`<span class="delta ${good?"up":"down"}">${d>0?"▲ +":"▼ "}${d}</span>`};
+  const act=A.filter(a=>a.st==="Active");
+  const sc=(role()==="recruiter"?[actor]:RECRUITERS).map(o=>{
+    const mine=A.filter(a=>a.owner===o);
+    const moved=mine.reduce((s,a)=>s+a.ev.filter(e=>e.stage!==S(0)&&!CLOSED.includes(e.stage)&&inWin(e.date,t0,TODAY)).length,0);
+    const rsv=mine.reduce((s,a)=>s+a.ev.filter(e=>e.stage===S(5)&&inWin(e.date,t0,TODAY)).length,0);
+    const logged=A.reduce((s,a)=>s+a.ups.filter(u=>u.by===o&&inWin(u.date,t0,TODAY)).length,0);
+    const m=act.filter(a=>a.owner===o);
+    return{o,n:m.length,logged,moved,rsv,od:act.filter(a=>a.aowner===o&&a.overdue).length,stale:m.filter(a=>a.stale).length};
+  }).sort((x,y)=>y.n-x.n);
+  // summary
+  const live=soonest(),I=INTAKES[live];
+  const tgt=Object.values(TARGETS[live]).reduce((s,v)=>s+(+v||0),0);
+  const rsv=act.filter(a=>a.intake===live&&RES().includes(a.cur)).length;
+  const aid=act.filter(a=>a.intake===live&&a.cur===S(4)).length;
+  const offers=act.filter(a=>a.intake===live&&a.cur===S(3)).length;
+  const pendS=act.filter(a=>a.intake===live&&a.pending).length;
+  const rc={};act.filter(a=>a.risk!=="Low"&&a.reason).forEach(a=>rc[a.reason]=(rc[a.reason]||0)+1);
+  const top=Object.entries(rc).sort((a,b)=>b[1]-a[1])[0]||["none",0];
+  const odAll=act.filter(a=>a.overdue).length;
+  const odTop=sc.slice().sort((x,y)=>y.od-x.od)[0];
+  const m=k=>rowsM.find(r=>r.l===k);
+  const sgn=(a,b)=>a===b?"same as last week":a>b?`up from ${b}`:`down from ${b}`;
+  const summary=`Week ending ${fmt(TODAY)}
+
+${live}: ${rsv} of ${tgt} places reserved (${tgt?Math.round(100*rsv/tgt):0}%), classes start ${fmt(I.start)}, ${Math.round(diff(I.start,TODAY)/7)} weeks away. ${offers} students hold an offer and ${aid} are waiting on a financial aid decision. ${pendS} reserved students still have pre-arrival items pending.
+
+This week: ${m("New applications").a} new applications (${sgn(m("New applications").a,m("New applications").b)}), ${m("Offers made").a} offers made, ${m("Places reserved").a} places reserved (${sgn(m("Places reserved").a,m("Places reserved").b)}), ${m("Withdrawn").a} withdrawals.
+
+Watch: ${odAll} next actions are overdue, ${odTop.od} of them with ${odTop.o}. The most common risk is "${top[0].toLowerCase()}" (${top[1]} applicants).`;
+  return `<div class="ig">
+    <div class="card"><h3>This week against last week</h3><p class="k">Stage moves logged in the last 7 days, compared with the 7 days before</p>
+      <div class="scroll"><table class="mini"><thead><tr><th>Measure</th><th class="n">This week</th><th class="n">Last week</th><th class="n">Change</th></tr></thead><tbody>${rowsM.map(r=>`<tr><td>${r.l}</td><td class="n">${r.a}</td><td class="n">${r.b}</td><td class="n">${dl(r.a,r.b,r.bad)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card"><h3>Weekly update, ready to share</h3><p class="k">Written from the live data. Copy it into email or Slack.</p><div class="summary" id="sumtext">${esc(summary)}</div><button class="btn small" id="copySum">Copy summary</button></div>
+    <div class="card wide"><h3>Recruiter scorecard</h3><p class="k">Activity in the last 7 days and the follow-up each recruiter is carrying now</p>
+      <div class="scroll"><table class="mini"><thead><tr><th>Recruiter</th><th class="n">Active caseload</th><th class="n">Updates logged</th><th class="n">Stage moves</th><th class="n">Places reserved</th><th class="n">Overdue now</th><th class="n">No update 14+ days</th></tr></thead><tbody>${sc.map(r=>`<tr><td>${esc(r.o)}</td><td class="n">${r.n}</td><td class="n">${r.logged}</td><td class="n">${r.moved}</td><td class="n">${r.rsv}</td><td class="n ${r.od>=20?"hot":""}">${r.od}</td><td class="n ${r.stale>=20?"hot":""}">${r.stale}</td></tr>`).join("")}</tbody></table></div></div>
+  </div>`;
+}
+
+/* ---------- Insights ---------- */
+function hb(items,max){
+  return `<div class="hb">${items.map(it=>`<div class="lab" title="${esc(it.l)}">${esc(it.l)}</div><div class="t"><i class="${it.r?"r":""}" style="width:${max?Math.max(1,100*it.v/max):0}%"></i></div><div class="v">${it.t??it.v}</div>${it.c?`<div></div><div class="conv">${it.c}</div>`:""}`).join("")}</div>`;
+}
+const reached=(a,s)=>a.ev.some(h=>h.stage===s)||(a.st==="Active"&&STAGES.indexOf(a.cur)>=STAGES.indexOf(s)&&s!==S(4));
+function viewInsights(){
+  const pool=F.intake?A.filter(a=>a.intake===F.intake):A;
+  const act=pool.filter(a=>a.st==="Active");
+  const fs=STAGES.filter(s=>s!==S(4));
+  const fn=fs.map(s=>({l:s,v:pool.filter(a=>reached(a,s)).length}));
+  fn.forEach((f,i)=>{if(i)f.c=(fn[i-1].v?Math.round(100*f.v/fn[i-1].v):0)+"% of previous stage"});
+  const age=STAGES.filter(s=>s!==S(6)).map(s=>{const v=act.filter(a=>a.cur===s).map(a=>a.days).sort((x,y)=>x-y);const md=v.length?v[Math.floor(v.length/2)]:0;return{l:s,v:md,t:md+" days · "+v.length}});
+  const maxAge=Math.max(1,...age.map(x=>x.v));age.forEach(x=>{if(x.v===maxAge)x.r=1});
+  const rc={};act.forEach(a=>{if(a.reason)rc[a.reason]=(rc[a.reason]||0)+1});
+  const rs=Object.entries(rc).sort((a,b)=>b[1]-a[1]).map(([l,v],i)=>({l,v,r:i===0}));
+  const conv=(key,vals)=>vals.map(v=>{const adm=pool.filter(a=>a[key]===v&&reached(a,S(3)));const dep=adm.filter(a=>reached(a,S(5)));const p=adm.length?Math.round(100*dep.length/adm.length):0;return{l:v,v:p,t:p+"% · "+dep.length+"/"+adm.length}});
+  const byF=conv("funding",["Sponsored","Self-funded","Grant requested","Scholarship requested"]);
+  const byS=conv("school_type",["International","Private","Public"]);
+  const src=uniq("source").map(s=>{const g=pool.filter(a=>a.source===s);const c=g.filter(a=>reached(a,S(1))).length;const d=g.filter(a=>reached(a,S(5))).length;return{s,n:g.length,c:g.length?Math.round(100*c/g.length):0,d,dp:g.length?(100*d/g.length).toFixed(1):"0"}}).sort((a,b)=>b.dp-a.dp);
+  const ctry=uniq("country").map(c=>{const g=pool.filter(a=>a.country===c);const adm=g.filter(a=>reached(a,S(3))).length;const dep=g.filter(a=>reached(a,S(5))).length;const aff=g.filter(a=>a.reason==="Affordability / funding gap").length;return{c,n:g.length,adm,dep,rate:adm?Math.round(100*dep/adm):0,aff}}).sort((a,b)=>b.n-a.n);
+  return `<div class="bar"><select data-f="intake" aria-label="Intake">${opt("","Both intakes",F.intake)}${Object.keys(INTAKES).map(i=>opt(i,i,F.intake)).join("")}</select><span class="count">${pool.length} applicants in view</span></div>
+  <div class="ig">
+   <div class="card"><h3>Most offers do not yet turn into a reserved place</h3><p class="k">Applicants who have ever reached each stage</p>${hb(fn,fn[0].v)}</div>
+   <div class="card"><h3>Where active applicants are waiting longest</h3><p class="k">Median days in current stage · number of active applicants</p>${hb(age,maxAge)}</div>
+   <div class="card"><h3>Aid seekers reserve places far less often</h3><p class="k">Share of applicants with an offer who reserved a place, by funding route</p>${hb(byF,100)}</div>
+   <div class="card"><h3>Public-school applicants reserve least</h3><p class="k">Share of applicants with an offer who reserved a place, by school type</p>${hb(byS,100)}</div>
+   <div class="card"><h3>Why active applicants are flagged</h3><p class="k">Reason on the latest update, active applicants only</p>${hb(rs,rs.length?rs[0].v:1)}</div>
+   <div class="card"><h3>Lead sources by quality</h3><p class="k">Reserved places per 100 applications compares volume and quality fairly</p><div class="scroll"><table class="mini"><thead><tr><th>Source</th><th class="n">Apps</th><th class="n">Submitted</th><th class="n">Reserved</th><th class="n">Per 100</th></tr></thead><tbody>${src.map(r=>`<tr><td>${esc(r.s)}</td><td class="n">${r.n}</td><td class="n">${r.c}%</td><td class="n">${r.d}</td><td class="n">${r.dp}</td></tr>`).join("")}</tbody></table></div></div>
+   <div class="card wide"><h3>Market view</h3><p class="k">By country. Small markets have few records, so treat their rates with care.</p><div class="scroll"><table class="mini"><thead><tr><th>Country</th><th class="n">Applications</th><th class="n">Offers</th><th class="n">Reserved</th><th class="n">Offer to reserved</th><th class="n">Affordability flags</th></tr></thead><tbody>${ctry.map(r=>`<tr><td>${esc(r.c)}</td><td class="n">${r.n}</td><td class="n">${r.adm}</td><td class="n">${r.dep}</td><td class="n ${r.adm>=15&&r.rate<15?"hot":""}">${r.rate}%</td><td class="n">${r.aff}</td></tr>`).join("")}</tbody></table></div></div>
+  </div>`;
+}
+
+/* ---------- Definitions & data quality ---------- */
+function viewQuality(){
+  const act=A.filter(a=>a.st==="Active");
+  const c=[["noschool",A.filter(a=>!a.high_school).length,"No high school recorded","Blocks school-level analysis and early fee-paying signals."],
+           ["noowner",act.filter(a=>!a.action||!a.aowner).length,"No next action or no owner","Nobody is accountable, so these drift."],
+           ["stale",act.filter(a=>a.stale).length,"No update in 14+ days","The record no longer reflects the real position."]];
+  return `<div class="dq">${c.map(([q,n,t,p])=>`<div class="card"><h3>${t}</h3><b>${n}</b><p class="k">${p}</p><button class="btn small ghost" data-quick="${q}">Show these</button></div>`).join("")}</div>
+  <div class="card" style="margin-top:18px"><h3>How data moves from the CRM into the tracker</h3><p class="k">The CRM stays the system of record. The tracker reads from it, adds the enrollment team's working layer on top, and writes the team's work back.</p>
+    <div class="flow">
+      <div class="fbox"><h4>CRM</h4><ul><li>Applicant and contact details</li><li>Applications, programme, intake</li><li>Stage and stage dates</li><li>Deposit payments</li><li>Financial aid records</li><li>Documents and permits</li><li>Record owner (recruiter)</li></ul></div>
+      <div class="farrow"><div><b>→</b>1. Sync in every 15 minutes, or on each change, matched on the CRM applicant ID</div></div>
+      <div class="fbox mid"><h4>Tracker data layer</h4><ul><li><b>Applicants:</b> one row per applicant per intake, built from CRM fields</li><li><b>Stage history:</b> every stage change with its date</li><li><b>Updates:</b> commentary, risk, reason, contact channel</li><li><b>Tasks:</b> owner, due date, done</li><li><b>Pre-arrival checklist</b></li><li><b>Targets</b> by intake and programme</li></ul></div>
+      <div class="farrow"><div><b>→</b>2. Each team member sees their own applicants and tasks</div><div><b>←</b>3. Notes, tasks and stage changes written back to the CRM</div></div>
+      <div class="fbox"><h4>Team and notifications</h4><ul><li>Signed in with work account</li><li>Recruiters see their caseload</li><li>Lead sees everyone</li><li>New task: email to the assignee, sent by the CRM's email service</li><li>Daily digest of tasks due</li></ul></div>
+    </div>
+    <div class="scroll" style="margin-top:12px"><table class="mini"><thead><tr><th>Tracker field</th><th>Comes from in the CRM</th><th>Direction</th></tr></thead><tbody>
+      <tr><td>Applicant ID, name, country, city</td><td>Student or contact record</td><td>CRM to tracker</td></tr>
+      <tr><td>High school, school type, fee level</td><td>Linked school record</td><td>CRM to tracker</td></tr>
+      <tr><td>Programme, intake</td><td>Application record</td><td>CRM to tracker</td></tr>
+      <tr><td>Stage and date entered</td><td>Application stage and its change history</td><td>Both ways: CRM is the source; a stage change logged in the tracker is pushed back</td></tr>
+      <tr><td>Place reserved</td><td>Deposit payment marked paid</td><td>CRM to tracker</td></tr>
+      <tr><td>Funding route, aid status</td><td>Financial aid application</td><td>CRM to tracker</td></tr>
+      <tr><td>Recruiter</td><td>Record owner</td><td>CRM to tracker</td></tr>
+      <tr><td>Update: comment, risk, reason, channel</td><td>Activity or note on the student</td><td>Tracker to CRM</td></tr>
+      <tr><td>Task: next action, owner, due date, done</td><td>Task on the student, which triggers the email</td><td>Tracker to CRM</td></tr>
+      <tr><td>Pre-arrival checklist</td><td>Document checklist fields</td><td>Both ways</td></tr>
+    </tbody></table></div>
+    <p class="reason" style="margin-top:8px">Rules: the CRM wins on facts such as stage, payment and aid. The tracker owns commentary, risk and next actions. Records are matched on the CRM ID, never on name, so duplicates do not split an applicant's history.</p>
+  </div>
+  <div class="card" style="margin-top:18px"><h3>Email outbox</h3><p class="k">Emails the tracker has queued in this browser. In this prototype nothing is actually sent: in production the CRM's email service sends them.</p>${mail.length?`<div class="scroll"><table class="mini"><thead><tr><th>Sent</th><th>To</th><th>Subject</th><th>From</th></tr></thead><tbody>${mail.slice(0,30).map(m=>`<tr><td>${fmt(m.date)}</td><td>${esc(m.to)}<div class="reason">${esc(m.email)}</div></td><td>${esc(m.subject)}</td><td>${esc(m.from)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="reason">No emails yet. Open an applicant, add a task for a colleague, and it appears here and in their inbox.</p>`}</div>
+  <div class="card" style="margin-top:18px"><h3>How each number is counted</h3><dl class="defs">
+    <dt>Stages</dt><dd>${STAGES.map(esc).join(" → ")}. Closed outcomes: ${CLOSED.map(esc).join(", ")}. Financial Aid Review applies only to applicants who asked for aid.</dd>
+    <dt>Places reserved</dt><dd>Active applicants at Place Reserved or Ready to Enrol. A full scholarship covers the deposit, so a scholar counts once the award is accepted.</dd>
+    <dt>Ready to Enrol</dt><dd>Place reserved and every pre-arrival item done or not needed: passport, equivalence certificate, U1 student permit, health insurance, accommodation, flight.</dd>
+    <dt>Offers</dt><dd>Anyone who has ever reached Offer Made, conditional or unconditional, including those who later withdrew. Conversion is offers to places reserved.</dd>
+    <dt>Intake</dt><dd>The intake the applicant is aiming for. An application not complete by the intake deadline rolls over to the next intake and is marked as rolled over, so it is never lost.</dd>
+    <dt>Who sees what</dt><dd>Each person signs in. Recruiters and teams see the applicants they own or hold an open task on, plus their own tasks and scorecard row. The Enrollment Lead sees everyone. Targets and pipeline insights are team-wide. In production this is enforced on the server by the person's work account, not by the page.</dd>
+    <dt>Notifications</dt><dd>The bell shows three kinds: a Mention when someone types @ and your name in an update or task, a Task when one is assigned to you, and an Update when anyone else logs on an applicant you look after.</dd>
+    <dt>Task emails</dt><dd>When a task is assigned to someone other than the person logging it, the assignee gets an email with the applicant, the task and the due date, and a link back to the record. Only what they need to act is included.</dd>
+    <dt>Tasks</dt><dd>Every next action is a task. It stays open until someone marks it done or logs a newer next action, which closes it automatically. Completing a task without setting a new one puts the applicant in the "missing next action" list.</dd>
+    <dt>Contact attempts</dt><dd>Unanswered contacts in a row since the applicant was last reached. Two or more shows in red. At three, the record shows the unresponsive playbook.</dd>
+    <dt>Overdue and stale</dt><dd>Overdue: the latest next action is past its due date. Stale: no update of any kind for more than 14 days.</dd>
+    <dt>Need follow-up now</dt><dd>A score of 4 or more: overdue +3, high risk +3 (medium +1), stale +2, offer or aid stage +2, live intake with an open offer or pending pre-arrival item +1, no action or owner +1.</dd>
+  </dl></div>
+  <div class="card" style="margin-top:18px"><h3>Rules on every new update</h3><p class="k">A comment is required. Medium or high risk needs a reason. A next action needs an owner and a due date. Stage changes are dated automatically.</p></div>
+  <div class="card" style="margin-top:18px"><h3>Demo data</h3><p class="k">You have added ${added.length} update${added.length===1?"":"s"}, ${xt.length} task${xt.length===1?"":"s"} and ${Object.keys(checks).length} checklist change${Object.keys(checks).length===1?"":"s"} in this browser. Only you can see them.</p><button class="btn small ghost" id="reset">Remove my changes and reset the demo</button></div>`;
+}
+
+/* ---------- drawer ---------- */
+function openRecord(id){openId=id;tlTab="all";showDone=false;renderDrawer()}
+function closeRecord(){openId=null;document.getElementById("drawerHost").innerHTML=""}
+function renderDrawer(){
+  const a=A.find(x=>x.id===openId);if(!a)return closeRecord();
+  const si=STAGES.indexOf(a.cur);
+  const pos=CURLIST.indexOf(a.id);
+  const stageOpts=STAGES.concat(CLOSED).map(s=>opt(s,s,a.st==="Active"?a.cur:a.st)).join("");
+  document.getElementById("drawerHost").innerHTML=`<div class="shade" id="shade"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="Applicant record">
+    <div class="dh"><div><div class="id">${esc(a.id)} · ${esc(a.intake)} intake${a.rolled_from?" · rolled over from "+esc(a.rolled_from):""}</div><h2>${esc(a.name)}</h2></div>
+      <div class="dnav">${pos>=0?`<span class="pos">${pos+1} of ${CURLIST.length}</span><button class="x" data-nav="-1" aria-label="Previous applicant" ${pos<=0?"disabled":""}>‹</button><button class="x" data-nav="1" aria-label="Next applicant" ${pos>=CURLIST.length-1?"disabled":""}>›</button>`:""}<button class="x" id="close" aria-label="Close">×</button></div></div>
+    <div class="hchips">${stagePill(a)}${a.risk?`<span class="hc ${a.risk==="High"?"bad":""}"><span class="risk ${a.risk}">${a.risk} risk</span></span>`:""}${a.st==="Active"?`<span class="hc ${a.attempts>=2?"bad":""}">${a.attempts?ord(a.attempts)+" attempt · no answer":"Reached on last contact"}</span>${a.lastCh?`<span class="hc">Last contact by ${esc(a.lastCh)}</span>`:""}<span class="hc ${a.stale?"bad":""}">Updated ${a.since===0?"today":a.since+" days ago"}</span>${a.overdue?`<span class="hc bad">Task overdue</span>`:""}`:""}</div>
+    ${a.attempts>=3?`<div class="play"><b>${a.attempts} contact attempts with no answer.</b> Playbook: try the parent or guardian's number and WhatsApp, then send a final email. If there is still no reply 21 days after the first attempt, close the record as Withdrawn with the reason Unresponsive.</div>`:""}
+    <div class="facts">
+      <div><span>Country</span>${esc(a.country)}, ${esc(a.city)}</div>
+      <div><span>Programme</span>${esc(a.programme)}</div>
+      <div><span>High school</span>${a.high_school?esc(a.high_school):'<span class="hot">Not recorded</span>'} · ${esc(a.school_type)}, ${esc(a.school_fee.toLowerCase())}</div>
+      <div><span>Funding</span>${esc(a.funding)}${a.aid_status?" · "+esc(a.aid_status):""}</div>
+      <div><span>Source</span>${esc(a.source)}</div>
+      <div><span>Recruiter</span>${esc(a.owner)}</div>
+      <div><span>Applied</span>${fmt(a.applied)}</div>
+      <div><span>Current stage</span>${stagePill(a)} ${a.st==="Active"?a.days+" days":""}${a.offer_type?" · "+esc(a.offer_type.toLowerCase())+" offer":""}</div>
+    </div>
+    <div class="path">${STAGES.map((s,i)=>`<i class="${i<si?"done":i===si?"now":""}" title="${esc(s)}"></i>`).join("")}</div>
+    <div class="pathl"><span>${esc(S(0))}</span><span>${esc(S(6))}</span></div>
+    ${a.st==="Active"?`<div class="latest"><h3>Latest position · ${fmt(a.L.date)}</h3>
+      <div><span class="risk ${a.risk}">${a.risk} risk</span>${a.reason?` · ${esc(a.reason)}`:""}</div>
+      <p style="margin:6px 0">${esc(a.L.note)}</p>
+      ${a.action?`<div class="act">Next: ${esc(a.action)}</div><div class="due ${a.overdue?"od":""}">${esc(a.aowner||"No owner assigned")} · ${a.overdue?"overdue since":"due"} ${fmt(a.due)}</div>`:`<div class="hot">No next action recorded</div>`}
+    </div>`:`<div class="latest"><h3>Closed</h3><div>${esc(a.st)}${a.reason?" · "+esc(a.reason):""}</div></div>`}
+    ${a.cl?`<div class="form"><h3>Pre-arrival checklist · ${a.pending} pending</h3><div class="cl">${CHECK.map(c=>{const v=a.cl[c];return`<button type="button" class="${v==="Not needed"?"na":v}" data-chk="${esc(c)}" ${v==="Not needed"?"disabled":""}><span class="bx"></span>${esc(c)}${v==="Not needed"?" · not needed":""}</button>`}).join("")}</div><p class="reason" style="margin:6px 0 0">Click an item to mark it done. When everything is done, log an update moving the student to ${esc(S(6))}.</p></div>`:""}
+    <form class="form" id="upd" novalidate>
+      <h3>Add an update</h3>
+      <div class="row mwrap"><label for="u-note">Commentary</label><textarea id="u-note" data-mention placeholder="What happened, what the applicant said, what changed. Type @ to mention a colleague."></textarea><div class="hint">Type @ to notify a colleague. ${esc(a.owner)} is notified of every update on this applicant.</div></div>
+      <div class="grid2 row">
+        <div><label for="u-stage">Stage</label><select id="u-stage">${stageOpts}</select></div>
+        <div><label for="u-risk">Risk of dropping out</label><select id="u-risk">${["Low","Medium","High"].map(r=>opt(r,r,a.risk||"Low")).join("")}</select></div>
+      </div>
+      <div class="row"><label for="u-reason">Reason for delay or risk</label><select id="u-reason">${opt("","None",a.st==="Active"?(a.reason||""):"")}${REASONS.map(r=>opt(r,r,a.st==="Active"?a.reason:"")).join("")}</select></div>
+      <div class="row"><label for="u-action">Next action</label><input type="text" id="u-action" placeholder="e.g. Call parent about instalment plan" value=""></div>
+      <div class="grid2 row">
+        <div><label for="u-owner">Responsible</label><select id="u-owner">${opt("","Choose owner","")}${OWNERS.map(o=>opt(o,o,a.aowner||a.owner)).join("")}</select></div>
+        <div><label for="u-due">Due date</label><input type="date" id="u-due" value="${addD(TODAY,3)}"></div>
+      </div>
+      <div class="grid2 row">
+        <div><label for="u-ch">Contact channel</label><select id="u-ch">${CHANNELS.map(c=>opt(c,c,"Call")).join("")}</select></div>
+        <div><label for="u-out">Did you reach them?</label><select id="u-out">${opt("Reached","Yes, reached","Reached")}${opt("No answer","No answer","")}</select></div>
+      </div>
+      <p class="reason" style="margin:0 0 8px">Logged as ${esc(actor)}. If the next action is for someone else, they get an email.</p>
+      <div class="err" id="u-err" role="alert"></div>
+      <button class="btn" type="submit">Save update</button>
+    </form>
+    ${timelineHTML(a)}
+  </aside>`;
+  document.getElementById("close").focus();
+}
+function activity(a){
+  const out=[];
+  const ev=a.ev.slice().sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
+  ev.forEach((e,i)=>out.push({date:e.date,sys:1,o:i*2,text:i?`Stage moved from ${ev[i-1].stage} to ${e.stage}`:`Application started for the ${a.intake} intake`}));
+  let pr=null,po=null;
+  a.ups.forEach((u,i)=>{
+    out.push({date:u.date,o:1000+i,u});
+    if(u.risk&&pr&&u.risk!==pr)out.push({date:u.date,sys:1,o:1000+i-.5,text:`Risk changed from ${pr} to ${u.risk}`+(u.reason?` (${u.reason.toLowerCase()})`:"")});
+    if(u.risk)pr=u.risk;
+    if(u.action&&u.owner&&po&&u.owner!==po)out.push({date:u.date,sys:1,o:1000+i-.4,text:`Next action reassigned from ${po} to ${u.owner}`});
+    if(u.action&&u.owner)po=u.owner;
+  });
+  a.tasks.forEach(t=>{if(t.done&&!t.done.auto)out.push({date:t.done.date,sys:1,o:5000,text:`Task completed by ${t.done.by}: ${t.u.action}`})});
+  return out.sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.o-x.o);
+}
+function noteLi(u,first){return `<li class="${first?"first":""}">
+      <div class="meta">${fmt(u.date)} · ${esc(u.by||"")} · <span class="tag">${esc(u.stage)}</span>${u.risk&&u.risk!=="Low"?`<span class="risk ${u.risk}">${u.risk}</span>`:""}${u.channel&&u.channel!=="Internal note"?`<span class="ch ${u.outcome==="No answer"?"na":""}">${esc(u.channel)}${u.outcome==="No answer"?" · no answer":""}</span>`:""}${u.added?` · <span class="new">added by you</span>`:""}</div>
+      <p class="note">${mentionHTML(u.note)}</p>
+      ${u.reason?`<div class="reason">Reason: ${esc(u.reason)}</div>`:""}
+      ${u.action?`<div class="reason">Next: ${esc(u.action)} · ${esc(u.owner||"no owner")} · due ${fmt(u.due)}</div>`:""}
+      ${u.added?`<button class="linkbtn" data-del="${u.ts}">Delete this update</button>`:""}
+    </li>`}
+function timelineHTML(a){
+  const act=activity(a);
+  const notes=a.ups.slice().reverse();
+  const pend=a.tasks.filter(t=>!t.done).reverse(),done=a.tasks.filter(t=>t.done).reverse();
+  const tabs=[["all","All activity · "+act.length],["notes","Notes · "+notes.length],["tasks","Tasks · "+pend.length+" open"]];
+  let body;
+  if(tlTab==="notes")body=`<ol>${notes.map((u,i)=>noteLi(u,i===0)).join("")}</ol>`;
+  else if(tlTab==="tasks"){
+    const tRow=t=>{const od=!t.done&&t.u.due&&t.u.due<TODAY;return `<div class="task ${t.done?"done":""}"><div class="tx"><div><b>${mentionHTML(t.u.action)}</b></div><div class="reason">${esc(t.u.owner||"No owner")} · due ${fmt(t.u.due)} · set ${fmt(t.u.date)} by ${esc(t.u.by||"")}</div>${t.done?`<div class="reason">${t.done.auto?"Closed "+fmt(t.done.date)+" when a newer next action replaced it":"Completed "+fmt(t.done.date)+" by "+esc(t.done.by)}</div>`:""}</div>
+      ${t.done?`<span class="st d">Done</span>${t.done.auto?"":`<button class="linkbtn" data-undone="${esc(t.key)}">Undo</button>`}`:`<span class="st ${od?"o":"p"}">${od?"Overdue":"Pending"}</span><button class="btn small" data-done="${esc(t.key)}">Mark done</button>`}</div>`};
+    body=`<form class="form" id="tform" novalidate><h3>Add a task</h3>
+      <div class="row mwrap"><label for="t-title">Task</label><input type="text" id="t-title" data-mention placeholder="e.g. Check aid file is complete. Type @ to mention someone"></div>
+      <div class="grid2 row"><div><label for="t-owner">Assign to</label><select id="t-owner">${OWNERS.concat(["Enrollment Lead"]).map(o=>opt(o,o,a.owner)).join("")}</select></div><div><label for="t-due">Due date</label><input type="date" id="t-due" value="${addD(TODAY,2)}"></div></div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500;font-size:14px;margin-bottom:8px"><input type="checkbox" id="t-mail" checked style="width:auto"> Email the person responsible</label>
+      <div class="err" id="t-err" role="alert"></div><button class="btn small" type="submit">Add task</button></form>`+
+      (pend.length?pend.map(tRow).join(""):`<p class="reason">No open task. Log an update with the next action so someone owns this applicant.</p>`)+
+      (done.length?`<p><button class="linkbtn" id="showDone" style="color:var(--slate)">${showDone?"Hide":"Show"} ${done.length} completed task${done.length===1?"":"s"}</button></p>${showDone?done.map(tRow).join(""):""}`:"");
+  }
+  else body=`<ol>${act.map((x,i)=>x.sys?`<li class="sys"><div class="meta">${fmt(x.date)} · system</div><p class="note">${esc(x.text)}</p></li>`:noteLi(x.u,i===0)).join("")}</ol>`;
+  return `<div class="tl"><div class="tabs2" role="tablist">${tabs.map(([k,l])=>`<button data-tl="${k}" aria-pressed="${tlTab===k}">${l}</button>`).join("")}</div>${body}</div>`;
+}
+function renderInbox(){
+  const mine=mail.filter(m=>m.to===actor);
+  document.getElementById("drawerHost").innerHTML=`<div class="shade" id="shade"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="Inbox">
+   <div class="dh"><div><div class="id">${esc(emailOf(actor))}</div><h2>Inbox</h2></div><button class="x" id="close" aria-label="Close">×</button></div>
+   <p class="reason">Task emails sent to ${esc(actor)}. In production these arrive in the person's normal work email.</p>
+   ${mine.length?mine.map(m=>`<details class="mailitem ${m.read?"":"unread"}" data-mail="${m.ts}"><summary><b>${esc(m.subject)}</b><span class="reason">From ${esc(m.from)} · ${fmt(m.date)}</span></summary><pre>${esc(m.body)}</pre><div style="padding:0 12px 12px"><button class="btn small" data-openapp="${esc(m.applicant)}">Open applicant</button></div></details>`).join(""):`<div class="empty">No emails yet. Sign in as someone else, assign ${esc(actor)} a task, then come back.</div>`}
+  </aside>`;
+}
+function submitUpdate(e){
+  e.preventDefault();
+  const v=id=>document.getElementById(id).value.trim();
+  const note=v("u-note"),stage=v("u-stage"),risk=v("u-risk"),reason=v("u-reason"),action=v("u-action"),owner=v("u-owner"),due=v("u-due"),by=actor,channel=v("u-ch"),outcome=channel==="Internal note"?null:v("u-out");
+  const closed=CLOSED.includes(stage);
+  const err=document.getElementById("u-err");
+  if(!note)return err.textContent="Add a short comment so the team knows what changed.";
+  if(!closed&&risk!=="Low"&&!reason)return err.textContent="Medium or high risk needs a reason.";
+  if(!closed&&!action)return err.textContent="Record the next action, or close the applicant with a closed stage.";
+  if(!closed&&(!owner||!due))return err.textContent="A next action needs someone responsible and a due date.";
+  const a=A.find(x=>x.id===openId);
+  if(stage===S(6)&&a.pending)return err.textContent="Finish the pre-arrival checklist before moving to "+S(6)+".";
+  added.push({applicant:openId,date:TODAY,ts:Date.now(),stage,note,reason:reason||null,risk:closed?null:risk,action:closed?null:action,owner:closed?null:owner,due:closed?null:due,by,channel,outcome,added:true});
+  const sent=!closed&&notify(owner,openId,action,due);
+  const who=fanout(note+(action?" Next: "+action:""),openId,"update",!closed&&owner!==actor?owner:null,action);
+  save();renderDrawer();route(true);toast("Update saved."+(who.length?" Notified "+who.join(", ")+".":"")+(sent?" Email sent to "+owner+".":""));
+}
+
+/* ---------- routing & events ---------- */
+const TABS=["home","applicants","followup","tasks","targets","week","insights","quality"];
+function route(keep){
+  if(!A.length)return;
+  const t=(location.hash||"#home").slice(1);
+  const tab=TABS.includes(t)?t:"home";
+  document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.dataset.t===tab));
+  document.getElementById("kpis").hidden=tab==="home";
+  kpis();
+  const main=document.getElementById("main");
+  const y=window.scrollY;
+  main.innerHTML={home:viewHome,applicants:viewApplicants,followup:viewFollowup,tasks:viewTasks,targets:viewTargets,week:viewWeek,insights:viewInsights,quality:viewQuality}[tab]();
+  main.insertAdjacentHTML("beforeend",'<p class="note-sample">All names, schools, targets and commentary are fictional sample data created for this prototype.</p>');
+  if(keep)window.scrollTo(0,y);
+}
+window.addEventListener("hashchange",()=>route());
+function go(tab,quick){if(quick!==undefined){Object.keys(F).forEach(k=>F[k]="");F.quick=quick;page=1}if(location.hash==="#"+tab)route();else location.hash=tab}
+
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const del=t.closest("[data-del]");if(del){added=added.filter(u=>String(u.ts)!==del.dataset.del);save();renderDrawer();route(true);toast("Update deleted");return}
+  const ck=t.closest("[data-chk]");if(ck){const a=A.find(x=>x.id===openId);const c=ck.dataset.chk;const nv=a.cl[c]==="Done"?"Pending":"Done";checks[a.id]={...(checks[a.id]||{}),[c]:nv};ls.set("-checks",checks);derive();renderDrawer();route(true);return}
+  if(t.id==="close"||t.id==="shade")return closeRecord();
+  const lg=t.closest("[data-login]");if(lg){signIn(lg.dataset.login);return}
+  const mp=t.closest("[data-mpick]");if(mp){const box=mp.closest(".mwrap");const el=box.querySelector("[data-mention]");const pos=el.selectionStart||el.value.length;const before=el.value.slice(0,pos).replace(/@[A-Za-z ]{0,20}$/,"@"+mp.dataset.mpick+" ");el.value=before+el.value.slice(pos);el.focus();el.setSelectionRange(before.length,before.length);mp.parentElement.remove();return}
+  if(t.closest("#bellBtn")){menu=menu==="bell"?null:"bell";headerTools();return}
+  if(t.closest("#tileBell")){menu="bell";headerTools();window.scrollTo(0,0);return}
+  if(t.closest("#themeBtn")){menu=menu==="theme"?null:"theme";headerTools();return}
+  if(t.closest("#profBtn")){menu=menu==="profile"?null:"profile";headerTools();return}
+  if(t.closest("#switchUser")||t.closest("#signOut")){if(t.closest("#signOut"))ls.set("-session",false);closeRecord();showLogin();return}
+  if(t.id==="markAll"){notifs.forEach(n=>{if(n.to===actor)n.read=true});ls.set("-notifs",notifs);headerTools();route(true);return}
+  const nf=t.closest("[data-notif],[data-notif2]");if(nf){const id=nf.dataset.notif||nf.dataset.notif2;const n=notifs.find(x=>String(x.ts)===id);if(n){n.read=true;ls.set("-notifs",notifs);menu=null;headerTools();openRecord(n.applicant);route(true)}return}
+  const op=t.closest("[data-open]");if(op){openRecord(op.dataset.open);return}
+  const tsb=t.closest("[data-theme-set]");if(tsb){ls.set("-theme",tsb.dataset.themeSet);applyTheme(tsb.dataset.themeSet);menu=null;headerTools();return}
+  if(t.closest("#inbox")){openId=null;menu=null;headerTools();renderInbox();return}
+  if(menu&&!t.closest(".menu")){menu=null;headerTools()}
+  const mi=t.closest("details[data-mail] summary");if(mi){const m=mail.find(x=>String(x.ts)===mi.parentElement.dataset.mail);if(m&&!m.read){m.read=true;ls.set("-mail",mail);mi.parentElement.classList.remove("unread");headerTools()}return}
+  const oa=t.closest("[data-openapp]");if(oa){openRecord(oa.dataset.openapp);return}
+  if(t.closest("#fT")){fOpen=!fOpen;route(true);return}
+  if(t.id==="fDone"){fOpen=false;route(true);return}
+  const rm=t.closest("[data-rm]");if(rm){F[rm.dataset.rm]="";page=1;route(true);return}
+  const nv=t.closest("[data-nav]");if(nv){const i=CURLIST.indexOf(openId)+(+nv.dataset.nav);if(i>=0&&i<CURLIST.length){openId=CURLIST[i];renderDrawer()}return}
+  const tb=t.closest("[data-tl]");if(tb){tlTab=tb.dataset.tl;renderDrawer();return}
+  if(t.id==="showDone"){showDone=!showDone;renderDrawer();return}
+  const dn=t.closest("[data-done]");if(dn){taskDone[dn.dataset.done]={date:TODAY,by:actor==="Enrollment team"?"Enrollment team":actor};ls.set("-tasks",taskDone);derive();renderDrawer();route(true);toast("Task marked done. Add the next action when you know it.");return}
+  const ud=t.closest("[data-undone]");if(ud){delete taskDone[ud.dataset.undone];ls.set("-tasks",taskDone);derive();renderDrawer();route(true);return}
+  const mn=t.closest("[data-mine]");if(mn){F.mine=mn.dataset.mine;page=1;route(true);return}
+  if(t.id==="grpT"){groupBy=!groupBy;route(true);return}
+  const gh=t.closest("[data-g]");if(gh){const k=gh.dataset.g;openG.has(k)?openG.delete(k):openG.add(k);route(true);return}
+  const gs=t.closest("[data-gstage]");if(gs){groupBy=false;F.stage=gs.dataset.gstage==="Closed"?"__closed":gs.dataset.gstage;page=1;route(true);return}
+  const k=t.closest(".kpi");if(k){if(k.dataset.quick)go("applicants",k.dataset.quick);else go(k.dataset.go,k.dataset.go==="applicants"?"active":undefined);return}
+  const dg=t.closest("[data-go]");if(dg&&!dg.classList.contains("kpi")){menu=null;go(dg.dataset.go);return}
+  const q=t.closest("[data-quick]");if(q){if(t.closest(".fpanel")){F.quick=F.quick===q.dataset.quick?"":q.dataset.quick;page=1;route(true)}else go("applicants",q.dataset.quick);return}
+  const th=t.closest("th[data-sort]");if(th&&th.dataset.sort){if(sortKey===th.dataset.sort)sortDir*=-1;else{sortKey=th.dataset.sort;sortDir=1}route(true);return}
+  if(t.id==="more"){page++;route(true);return}
+  if(t.id==="clear"){Object.keys(F).forEach(k=>F[k]="");page=1;route(true);return}
+  if(t.id==="editT"){editT=true;route(true);return}
+  if(t.id==="cancelT"){editT=false;route(true);return}
+  if(t.id==="saveT"){document.querySelectorAll("[data-ti]").forEach(i=>{const [ik,p]=i.dataset.ti.split("|");TARGETS[ik][p]=Math.max(0,parseInt(i.value,10)||0)});document.querySelectorAll("[data-win]").forEach(i=>{WIN[i.dataset.win]=Math.min(78,Math.max(4,parseInt(i.value,10)||39))});ls.set("-targets",TARGETS);ls.set("-win",WIN);ls.set("-tedit",{by:actor,date:TODAY});editT=false;route(true);toast("Targets saved");return}
+  if(t.id==="resetT"){TARGETS=JSON.parse(JSON.stringify(DEFAULT_TARGETS));WIN={...DEFAULT_WIN};ls.set("-targets",TARGETS);ls.set("-win",WIN);ls.set("-tedit",null);editT=false;route(true);toast("Default targets restored");return}
+  if(t.id==="copySum"){const txt=document.getElementById("sumtext").textContent;try{navigator.clipboard.writeText(txt).then(()=>toast("Summary copied"),()=>toast("Copy blocked here. Select the text and copy it."))}catch(x){toast("Copy blocked here. Select the text and copy it.")}return}
+  if(t.id==="reset"){if(t.dataset.armed){added=[];checks={};taskDone={};xt=[];mail=[];ls.set("",added);ls.set("-checks",checks);ls.set("-tasks",taskDone);ls.set("-xtasks",xt);ls.set("-mail",mail);try{localStorage.removeItem(KEY+"-notifs")}catch(x){}derive();route(true);toast("Demo reset")}else{t.dataset.armed=1;t.textContent="Click again to confirm reset"}return}
+  const tr=t.closest("tbody tr[data-id]");if(tr){openRecord(tr.dataset.id);return}
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&menu){menu=null;headerTools();return}
+  if(e.key==="Escape"){const ml=document.querySelector(".mlist");if(ml){ml.remove();return}}
+  if(e.key==="Escape"&&document.getElementById("drawerHost").innerHTML)closeRecord();
+  if(openId&&!e.target.matches("input,textarea,select")&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){const i=CURLIST.indexOf(openId)+(e.key==="ArrowRight"?1:-1);if(i>=0&&i<CURLIST.length){openId=CURLIST[i];renderDrawer()}}
+  if(e.key==="Enter"&&e.target.matches("tbody tr[data-id]"))openRecord(e.target.dataset.id);
+});
+document.addEventListener("change",e=>{const s=e.target.closest("select[data-f]");if(s){F[s.dataset.f]=s.value;page=1;route(true)}
+  if(e.target.id==="who"){actor=e.target.value;ls.set("-user",actor);F.mine="";page=1;closeRecord();route(true);toast("Signed in as "+actor)}
+  if(e.target.id==="u-ch"){const o=document.getElementById("u-out");if(o)o.disabled=e.target.value==="Internal note"}});
+document.addEventListener("input",e=>{const el=e.target;if(!el.matches||!el.matches("[data-mention]"))return;
+  const box0=el.closest(".mwrap");let box=box0.querySelector(".mlist");
+  const m=el.value.slice(0,el.selectionStart).match(/@([A-Za-z]{0,12}(?: [A-Za-z]{0,12})?)$/);
+  if(!m){if(box)box.remove();return}
+  const q=m[1].toLowerCase();const opts=USERS.filter(u=>u.n.toLowerCase().startsWith(q)||u.n.toLowerCase().split(" ").some(w=>w.startsWith(q))).slice(0,6);
+  if(!opts.length){if(box)box.remove();return}
+  if(!box){box=document.createElement("div");box.className="mlist";box.setAttribute("role","listbox");box0.appendChild(box)}
+  box.innerHTML=opts.map(u=>`<button type="button" data-mpick="${esc(u.n)}" role="option">${avatar(u.n)}${esc(u.n)}<span class="r">${esc(roleOf(u.n))}</span></button>`).join("")});
+let qt;document.addEventListener("input",e=>{if(e.target.id==="q"){clearTimeout(qt);qt=setTimeout(()=>{F.q=e.target.value;page=1;const pos=e.target.selectionStart;route(true);const el=document.getElementById("q");el.focus();el.setSelectionRange(pos,pos)},200)}});
+document.addEventListener("submit",e=>{if(e.target.id==="upd")submitUpdate(e);
+  if(e.target.id==="tform"){e.preventDefault();const v=id=>document.getElementById(id).value.trim();
+    const title=v("t-title"),owner=v("t-owner"),due=v("t-due"),em=document.getElementById("t-mail").checked;
+    if(!title||!owner||!due){document.getElementById("t-err").textContent="A task needs a description, a person and a due date.";return}
+    const key="x"+Date.now();xt.push({key,applicant:openId,title,owner,due,by:actor,date:TODAY});ls.set("-xtasks",xt);
+    const sent=em&&notify(owner,openId,title,due);
+    const who=fanout(title,openId,"task",owner!==actor?owner:null,title);
+    derive();renderDrawer();route(true);toast("Task added."+(who.length?" Notified "+who.join(", ")+".":"")+(sent?" Email sent to "+owner+".":""));}});
+
+load().catch(err=>{document.getElementById("main").innerHTML='<div class="empty">Could not load the sample data. Please refresh the page.</div>';console.error(err)});
+}
+</script>
