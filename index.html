@@ -319,7 +319,7 @@ let STAGES=[],CLOSED=[],REASONS=[],CHECK=[],INTAKES={},DEFAULT_TARGETS={},TARGET
 const KEY="alu-intake-tracker-v2";
 let A=[],UPS={},OWNERS=[],RECRUITERS=[],TODAY,added=[],checks={},page=1,sortKey="priority",sortDir=-1,openId=null,editT=false;
 let groupBy=false,openG=new Set(),CURLIST=[],tlTab="all",showDone=false,taskDone={};
-const F={q:"",intake:"",country:"",programme:"",stage:"",decision:"",aid:"",payment:"",risk:"",owner:"",funding:"",school:"",quick:"",mine:""};
+const F={q:"",intake:"",country:"",programme:"",stage:"",decision:"",aid:"",payment:"",risk:"",owner:"",funding:"",school:"",quick:"",mine:"",who:"",iown:""};
 const hash=t=>{let h=7;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;return h};
 const ord=n=>n+(n%10===1&&n%100!==11?"st":n%10===2&&n%100!==12?"nd":n%10===3&&n%100!==13?"rd":"th");
 const CHANNELS=["Call","WhatsApp","Email","SMS","In person","Internal note"];
@@ -498,7 +498,7 @@ function showLogin(){
   </div></div>`;
   const f=document.querySelector(".ucard");if(f)f.focus();
 }
-function signIn(n){actor=n;ls.set("-user",n);ls.set("-session",true);F.mine="";page=1;document.getElementById("loginHost").innerHTML="";closeRecord();if(location.hash!=="#home")location.hash="home";else route();toast("Signed in as "+n)}
+function signIn(n){actor=n;ls.set("-user",n);ls.set("-session",true);F.mine="";F.who="";F.iown="";page=1;document.getElementById("loginHost").innerHTML="";closeRecord();if(location.hash!=="#home")location.hash="home";else route();toast("Signed in as "+n)}
 function myOpen(){const out=[];A.forEach(a=>(a.openTasks||[]).forEach(t=>{if(t.u.owner===actor)out.push({a,t})}));return out}
 function kpis(){
   headerTools();
@@ -725,49 +725,82 @@ function viewTargets(){
 
 /* ---------- This week ---------- */
 function inWin(d,from,to){return d>from&&d<=to}
+const ownsA=(a,o)=>/Team$/.test(o)?a.aowner===o:(a.owner===o||a.aowner===o);
 function viewWeek(){
+  const lead=role()==="lead";
+  const who=lead?(F.who||""):actor;          // "" = whole team (lead only)
+  const P=who?A.filter(a=>ownsA(a,who)||a.tasks.some(t=>!t.done&&t.u.owner===who)):A;    // same scope the person sees elsewhere
   const t0=addD(TODAY,-7),t1=addD(TODAY,-14);
-  const cnt=(test,from,to)=>A.reduce((s,a)=>s+a.ev.filter(e=>test(e)&&inWin(e.date,from,to)).length,0);
+  const cnt=(test,from,to)=>P.reduce((s,a)=>s+a.ev.filter(e=>test(e)&&inWin(e.date,from,to)).length,0);
   const metrics=[["New registrations",e=>e.stage===S(0)],["Applications submitted",e=>e.stage===S(3)],["Admission decisions issued",e=>e.stage===S(4)],["Seats reserved",e=>e.stage===S(5)],["Ready to enrol",e=>e.stage===S(6)],["Withdrawn or declined",e=>e.stage==="Withdrawn"||e.stage==="Offer Declined"]];
-  const ups=(from,to)=>A.reduce((s,a)=>s+a.ups.filter(u=>inWin(u.date,from,to)).length,0);
-  const aidCnt=(from,to)=>A.reduce((s,a)=>s+a.aev.filter(e=>e.stage==="Decision Issued"&&inWin(e.date,from,to)).length,0);
-  const rowsM=metrics.map(([l,f])=>({l,a:cnt(f,t0,TODAY),b:cnt(f,t1,t0),bad:l.startsWith("Withdrawn")})).concat([{l:"Financial aid decisions issued",a:aidCnt(t0,TODAY),b:aidCnt(t1,t0)},{l:"Updates logged",a:ups(t0,TODAY),b:ups(t1,t0)}]);
+  const ups=(from,to)=>A.reduce((s,a)=>s+a.ups.filter(u=>inWin(u.date,from,to)&&(!who||u.by===who)).length,0);
+  const aidCnt=(from,to)=>P.reduce((s,a)=>s+a.aev.filter(e=>e.stage==="Decision Issued"&&inWin(e.date,from,to)).length,0);
+  const rowsM=metrics.map(([l,f])=>({l,a:cnt(f,t0,TODAY),b:cnt(f,t1,t0),bad:l.startsWith("Withdrawn")})).concat([{l:"Financial aid decisions issued",a:aidCnt(t0,TODAY),b:aidCnt(t1,t0)},{l:who?"Updates you logged".replace("you",who===actor?"you":who.split(" ")[0]):"Updates logged",a:ups(t0,TODAY),b:ups(t1,t0)}]);
   const dl=(a,b,bad)=>{const d=a-b;if(!d)return`<span class="delta flat">no change</span>`;const good=bad?d<0:d>0;return`<span class="delta ${good?"up":"down"}">${d>0?"▲ +":"▼ "}${d}</span>`};
-  const act=A.filter(a=>a.st==="Active");
-  const sc=(role()==="recruiter"?[actor]:RECRUITERS).map(o=>{
-    const mine=A.filter(a=>a.owner===o);
-    const moved=mine.reduce((s,a)=>s+a.ev.filter(e=>e.stage!==S(0)&&!CLOSED.includes(e.stage)&&inWin(e.date,t0,TODAY)).length,0);
-    const rsv=mine.reduce((s,a)=>s+a.ev.filter(e=>e.stage===S(5)&&inWin(e.date,t0,TODAY)).length,0);
+  const actAll=A.filter(a=>a.st==="Active");
+  const act=P.filter(a=>a.st==="Active");
+  const sc=(lead?RECRUITERS.concat(OWNERS.filter(o=>/Team$/.test(o))):[actor]).map(o=>{
+    const own=A.filter(a=>ownsA(a,o));
+    const moved=own.reduce((s,a)=>s+a.ev.filter(e=>e.stage!==S(0)&&!CLOSED.includes(e.stage)&&inWin(e.date,t0,TODAY)).length,0);
+    const rsv=own.reduce((s,a)=>s+a.ev.filter(e=>e.stage===S(5)&&inWin(e.date,t0,TODAY)).length,0);
     const logged=A.reduce((s,a)=>s+a.ups.filter(u=>u.by===o&&inWin(u.date,t0,TODAY)).length,0);
-    const m=act.filter(a=>a.owner===o);
-    return{o,n:m.length,logged,moved,rsv,od:act.filter(a=>a.aowner===o&&a.overdue).length,stale:m.filter(a=>a.stale).length};
+    const m=actAll.filter(a=>ownsA(a,o));
+    return{o,n:m.length,logged,moved,rsv,od:actAll.filter(a=>a.aowner===o&&a.overdue).length,stale:m.filter(a=>a.stale).length,q:m.filter(a=>a.prio>=4).length};
   }).sort((x,y)=>y.n-x.n);
-  // summary
   const live=soonest(),I=INTAKES[live];
   const tgt=Object.values(TARGETS[live]).reduce((s,v)=>s+(+v||0),0);
+  const rsvTeam=actAll.filter(a=>a.intake===live&&RES().includes(a.cur)).length;
   const rsv=act.filter(a=>a.intake===live&&RES().includes(a.cur)).length;
-  const aid=act.filter(a=>a.intake===live&&offerOpen(a)&&a.aid_requested&&!a.aidDec).length;
   const offers=act.filter(a=>a.intake===live&&offerOpen(a)).length;
+  const aid=act.filter(a=>a.intake===live&&offerOpen(a)&&a.aid_requested&&!a.aidDec).length;
   const pendS=act.filter(a=>a.intake===live&&a.pending).length;
   const rc={};act.filter(a=>a.risk!=="Low"&&a.reason).forEach(a=>rc[a.reason]=(rc[a.reason]||0)+1);
   const top=Object.entries(rc).sort((a,b)=>b[1]-a[1])[0]||["none",0];
-  const odAll=act.filter(a=>a.overdue).length;
+  const odHere=act.filter(a=>a.overdue).length;
+  const staleHere=act.filter(a=>a.stale).length;
+  const nowHere=act.filter(a=>a.prio>=4).length;
   const odTop=sc.slice().sort((x,y)=>y.od-x.od)[0];
   const m=k=>rowsM.find(r=>r.l===k);
+  const pl=(n,one,many)=>n+" "+(n===1?one:many);
   const sgn=(a,b)=>a===b?"same as last week":a>b?`up from ${b}`:`down from ${b}`;
-  const summary=`Week ending ${fmt(TODAY)}
+  const chase=act.filter(a=>a.prio>=4).sort((x,y)=>y.prio-x.prio||(x.due||"9")<(y.due||"9")?-1:1).slice(0,5);
+  const chaseTxt=chase.length?chase.map((a,i)=>`${i+1}. ${a.name} (${a.id}), ${a.cur}${a.dec?" · "+a.dec:""} · ${a.reason||"no reason logged"} · next: ${a.action?a.action+(a.due?", due "+fmt(a.due):""):"no next action set"}`).join("\n"):"Nothing scores 4 or more. Keep follow-up dates current.";
+  const lu=m(who?rowsM[rowsM.length-1].l:"Updates logged");
+  let summary;
+  if(!who){
+    summary=`Team update, week ending ${fmt(TODAY)}
 
-${live}: ${rsv} of ${tgt} seats reserved (${tgt?Math.round(100*rsv/tgt):0}%), classes start ${fmt(I.start)}, ${Math.round(diff(I.start,TODAY)/7)} weeks away. ${offers} applicants hold an offer without a reserved seat, ${aid} of them still waiting on a financial aid decision. ${pendS} reserved students still have pre-arrival items pending.
+${live}: ${rsvTeam} of ${tgt} seats reserved (${tgt?Math.round(100*rsvTeam/tgt):0}%), classes start ${fmt(I.start)}, ${Math.round(diff(I.start,TODAY)/7)} weeks away. ${offers} applicants hold an offer without a reserved seat, ${aid} of them still waiting on a financial aid decision. ${pendS} reserved students still have pre-arrival items pending.
 
-This week: ${m("New registrations").a} new registrations (${sgn(m("New registrations").a,m("New registrations").b)}), ${m("Admission decisions issued").a} admission decisions, ${m("Seats reserved").a} seats reserved (${sgn(m("Seats reserved").a,m("Seats reserved").b)}), ${m("Withdrawn or declined").a} withdrawals or declined offers, ${m("Financial aid decisions issued").a} financial aid decisions.
+This week: ${pl(m("New registrations").a,"new registration","new registrations")} (${sgn(m("New registrations").a,m("New registrations").b)}), ${pl(m("Admission decisions issued").a,"admission decision","admission decisions")}, ${pl(m("Seats reserved").a,"seat","seats")} reserved (${sgn(m("Seats reserved").a,m("Seats reserved").b)}), ${pl(m("Withdrawn or declined").a,"withdrawal or declined offer","withdrawals or declined offers")}, ${pl(m("Financial aid decisions issued").a,"financial aid decision","financial aid decisions")}.
 
-Watch: ${odAll} next actions are overdue, ${odTop.od} of them with ${odTop.o}. The most common risk is "${top[0].toLowerCase()}" (${top[1]} applicants).`;
-  return `<div class="ig">
-    <div class="card"><h3>This week against last week</h3><p class="k">Stage moves logged in the last 7 days, compared with the 7 days before</p>
+Watch: ${odHere} next actions are overdue, ${odTop.od} of them with ${odTop.o}. ${nowHere} applicants need follow-up now. The most common risk is "${top[0].toLowerCase()}" (${top[1]} applicants).
+
+By person (active caseload · overdue · need follow-up now):
+${sc.map(r=>`- ${r.o}: ${r.n} · ${r.od} · ${r.q}`).join("\n")}`;
+  }else{
+    const you=who===actor?"you":who.split(" ")[0];const your=who===actor?"your":who.split(" ")[0]+"'s";
+    const isTeam=/Team$/.test(who);
+    summary=`Weekly update for ${who}, week ending ${fmt(TODAY)}
+
+${isTeam?"Applicants with a task for this team":you==="you"?"Applicants you own or hold a task on":"Applicants "+you+" owns or holds a task on"}: ${act.length} active, ${act.filter(a=>a.intake===live).length} of them in ${live}.
+${live}: ${rsv} of ${your} applicants hold a reserved seat (team total ${rsvTeam} of ${tgt}). ${offers} hold an offer without a seat, ${aid} of them waiting on financial aid. ${pendS} reserved students have pre-arrival items pending.
+
+This week among ${your} applicants: ${pl(m("Applications submitted").a,"application","applications")} submitted, ${pl(m("Admission decisions issued").a,"admission decision","admission decisions")}, ${pl(m("Seats reserved").a,"seat","seats")} reserved (${sgn(m("Seats reserved").a,m("Seats reserved").b)}), ${pl(m("Withdrawn or declined").a,"withdrawal or declined offer","withdrawals or declined offers")}, ${pl(m("Financial aid decisions issued").a,"financial aid decision","financial aid decisions")}. ${you==="you"?"You":you} logged ${pl(lu.a,"update","updates")} (${sgn(lu.a,lu.b)}).
+
+Follow-up: ${pl(odHere,"applicant","applicants")} with an overdue next action, ${pl(staleHere,"applicant","applicants")} with no update in 14+ days, ${nowHere} need follow-up now. Most common risk: "${top[0].toLowerCase()}" (${top[1]}).
+
+Top to chase this week:
+${chaseTxt}`;
+  }
+  const pick=lead?`<div class="bar"><select data-f="who" aria-label="Whose report">${opt("","Whole team",F.who)}${OWNERS.map(o=>opt(o,o,F.who)).join("")}</select><span class="count">${who?`Showing the report ${esc(who)} sees: ${act.length} active applicants they own or hold a task on`:"Showing the whole team. Pick a person to see the report they see."}</span></div>`
+    :`<div class="scope">This is <b>your</b> weekly report, built only from the ${act.length} active applicants you own or hold a task on. The Enrollment Lead sees everyone's.</div>`;
+  return `${pick}<div class="ig">
+    <div class="card"><h3>This week against last week</h3><p class="k">${who?esc(who===actor?"Your":who+"'s")+" applicants only. ":""}Stage moves logged in the last 7 days, compared with the 7 days before</p>
       <div class="scroll"><table class="mini"><thead><tr><th>Measure</th><th class="n">This week</th><th class="n">Last week</th><th class="n">Change</th></tr></thead><tbody>${rowsM.map(r=>`<tr><td>${r.l}</td><td class="n">${r.a}</td><td class="n">${r.b}</td><td class="n">${dl(r.a,r.b,r.bad)}</td></tr>`).join("")}</tbody></table></div></div>
-    <div class="card"><h3>Weekly update, ready to share</h3><p class="k">Written from the live data. Copy it into email or Slack.</p><div class="summary" id="sumtext">${esc(summary)}</div><button class="btn small" id="copySum">Copy summary</button></div>
-    <div class="card wide"><h3>Recruiter scorecard</h3><p class="k">Activity in the last 7 days and the follow-up each recruiter is carrying now</p>
-      <div class="scroll"><table class="mini"><thead><tr><th>Recruiter</th><th class="n">Active caseload</th><th class="n">Updates logged</th><th class="n">Stage moves</th><th class="n">Seats reserved</th><th class="n">Overdue now</th><th class="n">No update 14+ days</th></tr></thead><tbody>${sc.map(r=>`<tr><td>${esc(r.o)}</td><td class="n">${r.n}</td><td class="n">${r.logged}</td><td class="n">${r.moved}</td><td class="n">${r.rsv}</td><td class="n ${r.od>=20?"hot":""}">${r.od}</td><td class="n ${r.stale>=20?"hot":""}">${r.stale}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card"><h3>${who?"Weekly update, ready to share":"Team update, ready to share"}</h3><p class="k">Written from the live data${who?" for "+esc(who===actor?"you":who)+" only":""}. Copy it into email or Slack.</p><div class="summary" id="sumtext">${esc(summary)}</div><button class="btn small" id="copySum">Copy summary</button></div>
+    <div class="card wide"><h3>${lead?"Team scorecard":"Your scorecard"}</h3><p class="k">Activity in the last 7 days and the follow-up ${lead?"each person is":"you are"} carrying now</p>
+      <div class="scroll"><table class="mini"><thead><tr><th>Person</th><th class="n">Active caseload</th><th class="n">Updates logged</th><th class="n">Stage moves</th><th class="n">Seats reserved</th><th class="n">Overdue actions they own</th><th class="n">No update 14+ days</th><th class="n">Need follow-up now</th></tr></thead><tbody>${sc.map(r=>`<tr${r.o===who&&lead?' style="background:var(--hl,rgba(26,111,160,.08))"':""}><td>${lead?`<button class="linkbtn" data-who="${esc(r.o)}">${esc(r.o)}</button>`:esc(r.o)}</td><td class="n">${r.n}</td><td class="n">${r.logged}</td><td class="n">${r.moved}</td><td class="n">${r.rsv}</td><td class="n ${r.od>=20?"hot":""}">${r.od}</td><td class="n ${r.stale>=20?"hot":""}">${r.stale}</td><td class="n">${r.q}</td></tr>`).join("")}</tbody></table></div></div>
   </div>`;
 }
 
@@ -779,7 +812,8 @@ const reached=(a,s)=>a.ev.some(h=>h.stage===s)||(a.st==="Active"&&STAGES.indexOf
 const everOffer=a=>OFFERS.includes(a.dec)||(a.dec==="Waitlisted"&&false);
 const seat=a=>reached(a,S(5));
 function viewInsights(){
-  const pool=F.intake?A.filter(a=>a.intake===F.intake):A;
+  const io=role()==="lead"?F.iown:(F.iown?actor:"");
+  const pool=A.filter(a=>(!F.intake||a.intake===F.intake)&&(!io||ownsA(a,io)));
   const act=pool.filter(a=>a.st==="Active");
   // admissions funnel: the published journey, then decision, offer, seat and readiness
   const steps=[["Registered",a=>true],["More About You",a=>reached(a,S(1))],["Finances",a=>reached(a,S(2))],["Submitted for review",a=>reached(a,S(3))],["Decision issued",a=>reached(a,S(4))],["Offer made (any type)",a=>everOffer(a)],["Seat reserved",seat],["Ready to enrol",a=>reached(a,S(6))]];
@@ -805,7 +839,7 @@ function viewInsights(){
   const byS=["International","Private","Public"].map(v=>{const g=firm.filter(a=>a.school_type===v),d=g.filter(seat).length,p=g.length?Math.round(100*d/g.length):0;return{l:v,v:p,t:p+"% · "+d+"/"+g.length}});
   const src=uniq("source").map(s=>{const g=pool.filter(a=>a.source===s);const c=g.filter(a=>reached(a,S(3))).length;const d=g.filter(seat).length;return{s,n:g.length,c:g.length?Math.round(100*c/g.length):0,d,dp:g.length?(100*d/g.length).toFixed(1):"0"}}).sort((a,b)=>b.dp-a.dp);
   const ctry=uniq("country").map(c=>{const g=pool.filter(a=>a.country===c);const fo=g.filter(a=>FIRM.includes(a.dec)).length;const dep=g.filter(seat).length;const aff=g.filter(a=>a.reason==="Affordability / funding gap").length;return{c,n:g.length,adm:fo,dep,rate:fo?Math.round(100*dep/fo):0,aff}}).sort((a,b)=>b.n-a.n);
-  return `<div class="bar"><select data-f="intake" aria-label="Intake">${opt("","Both intakes",F.intake)}${Object.keys(INTAKES).map(i=>opt(i,i,F.intake)).join("")}</select><span class="count">${pool.length} applicants in view · ${ar.length} plan to request financial aid</span></div>
+  return `<div class="bar"><select data-f="intake" aria-label="Intake">${opt("","Both intakes",F.intake)}${Object.keys(INTAKES).map(i=>opt(i,i,F.intake)).join("")}</select>${role()==="lead"?`<select data-f="iown" aria-label="Whose applicants">${opt("","Whole team",F.iown)}${OWNERS.map(o=>opt(o,o,F.iown)).join("")}</select>`:`<select data-f="iown" aria-label="Whose applicants">${opt("","Whole team",F.iown)}${opt("1","Only my applicants",F.iown)}</select>`}<span class="count">${io?esc(io===actor?"Your":io+"'s")+" applicants · ":""}${pool.length} applicants in view · ${ar.length} plan to request financial aid</span></div>
   <div class="ig">
    <div class="card"><h3>Admissions funnel</h3><p class="k">Applicants who have ever reached each step, all ${pool.length} in view. Financial aid is not a step here: it runs alongside, below.</p>${hb(fn,fn[0].v)}</div>
    <div class="card"><h3>Financial aid funnel</h3><p class="k">Only the ${ar.length} applicants planning to request aid. Their aid workflow starts when they reach the Finances stage. The FIT Challenge is a stage of the aid application, not of admissions.</p>${hb(afn,Math.max(1,afn[0].v))}</div>
@@ -859,7 +893,7 @@ function viewQuality(){
     <dt>Ready to Enrol</dt><dd>Seat reserved and every matriculation item done or not needed: documents approved on the portal, Equivalence certificate if applicable, passport and police clearance (international), U1 student permit (international), health insurance (all students), campus life selection.</dd>
     <dt>Offers</dt><dd>"Offer made" counts Admitted, Conditionally Admitted and Preliminary Offer. Offer-to-seat rates use firm or conditional offers only as the denominator, because a Preliminary Offer cannot pay until it is converted.</dd>
     <dt>Intake</dt><dd>The intake the applicant is aiming for. An application not complete by the intake deadline rolls over to the next intake and is marked as rolled over, so it is never lost.</dd>
-    <dt>Who sees what</dt><dd>Each person signs in. Recruiters and teams see the applicants they own or hold an open task on, plus their own tasks and scorecard row. The Enrollment Lead sees everyone. Targets and pipeline insights are team-wide. In production this is enforced on the server by the person's work account, not by the page.</dd>
+    <dt>Who sees what</dt><dd>Each person signs in. Recruiters and teams see the applicants they own or hold an open task on, plus their own tasks, their own weekly update and scorecard row. The Enrollment Lead sees everyone and can open any person's weekly report. Targets are team-wide. Pipeline insights show the whole team by default and can be filtered to one person. In production this is enforced on the server by the person's work account, not by the page.</dd>
     <dt>Notifications</dt><dd>The bell shows three kinds: a Mention when someone types @ and your name in an update or task, a Task when one is assigned to you, and an Update when anyone else logs on an applicant you look after.</dd>
     <dt>Task emails</dt><dd>When a task is assigned to someone other than the person logging it, the assignee gets an email with the applicant, the task and the due date, and a link back to the record. Only what they need to act is included.</dd>
     <dt>Tasks</dt><dd>Every next action is a task. It stays open until someone marks it done or logs a newer next action, which closes it automatically. Completing a task without setting a new one puts the applicant in the "missing next action" list.</dd>
@@ -1094,6 +1128,7 @@ document.addEventListener("click",e=>{
   if(t.id==="cancelT"){editT=false;route(true);return}
   if(t.id==="saveT"){document.querySelectorAll("[data-ti]").forEach(i=>{const [ik,p]=i.dataset.ti.split("|");TARGETS[ik][p]=Math.max(0,parseInt(i.value,10)||0)});document.querySelectorAll("[data-win]").forEach(i=>{WIN[i.dataset.win]=Math.min(78,Math.max(4,parseInt(i.value,10)||39))});ls.set("-targets",TARGETS);ls.set("-win",WIN);ls.set("-tedit",{by:actor,date:TODAY});editT=false;route(true);toast("Targets saved");return}
   if(t.id==="resetT"){TARGETS=JSON.parse(JSON.stringify(DEFAULT_TARGETS));WIN={...DEFAULT_WIN};ls.set("-targets",TARGETS);ls.set("-win",WIN);ls.set("-tedit",null);editT=false;route(true);toast("Default targets restored");return}
+  {const w=t.closest&&t.closest("[data-who]");if(w){F.who=w.dataset.who;route(true);window.scrollTo(0,0);return}}
   if(t.id==="copySum"){const txt=document.getElementById("sumtext").textContent;try{navigator.clipboard.writeText(txt).then(()=>toast("Summary copied"),()=>toast("Copy blocked here. Select the text and copy it."))}catch(x){toast("Copy blocked here. Select the text and copy it.")}return}
   if(t.id==="reset"){if(t.dataset.armed){added=[];checks={};taskDone={};xt=[];mail=[];ls.set("",added);ls.set("-checks",checks);ls.set("-tasks",taskDone);ls.set("-xtasks",xt);ls.set("-mail",mail);try{localStorage.removeItem(KEY+"-notifs")}catch(x){}derive();route(true);toast("Demo reset")}else{t.dataset.armed=1;t.textContent="Click again to confirm reset"}return}
   const tr=t.closest("tbody tr[data-id]");if(tr){openRecord(tr.dataset.id);return}
