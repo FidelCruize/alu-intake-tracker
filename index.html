@@ -268,6 +268,24 @@ tbody tr:focus-visible{outline:2px solid var(--slate);outline-offset:-2px}
 .howt p{margin:4px 0 0;font-size:14px;max-width:780px}
 .howt h3{margin:0;font:600 18px/1.2 "Source Serif 4",Georgia,serif}
 @media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wf{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.wf h4{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.wf h4 span{font-weight:500;color:var(--mut);font-size:12.5px}
+.wf .path{margin:4px 0 4px}
+.wf .pathl{margin:0 0 8px}
+.wf dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;margin:0;font-size:14px}
+.wf dt{color:var(--mut);font-size:12px}
+.wf dd{margin:0 0 4px;font-weight:500}
+.wf.na{background:var(--panel2)}
+.aidl{font-size:12px;color:var(--mut);margin-top:2px}
+.aidl b{color:var(--ink);font-weight:600}
+details.stx{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:10px}
+details.stx summary{cursor:pointer;font-weight:600;font-size:14px}
+details.stx .grid2{margin-top:8px}
+.conf{font-size:11.5px;font-weight:700;border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.conf.ok{background:light-dark(#dcf0e3,#173826);color:var(--green)}
+.conf.as{background:light-dark(#f6e3bd,#4a3a17);color:var(--ink)}
+@media(max-width:700px){.wf dl{grid-template-columns:minmax(0,1fr)}}
 </style>
 
 <header class="wrap">
@@ -297,11 +315,11 @@ tbody tr:focus-visible{outline:2px solid var(--slate);outline-offset:-2px}
 
 <script>
 {
-let STAGES=[],CLOSED=[],REASONS=[],CHECK=[],INTAKES={},DEFAULT_TARGETS={},TARGETS={};
+let STAGES=[],CLOSED=[],REASONS=[],CHECK=[],INTAKES={},DEFAULT_TARGETS={},TARGETS={},DECISIONS=[],OFFERS=[],AID_STAGES=[],AID_DECISIONS=[];
 const KEY="alu-intake-tracker-v2";
 let A=[],UPS={},OWNERS=[],RECRUITERS=[],TODAY,added=[],checks={},page=1,sortKey="priority",sortDir=-1,openId=null,editT=false;
 let groupBy=false,openG=new Set(),CURLIST=[],tlTab="all",showDone=false,taskDone={};
-const F={q:"",intake:"",country:"",programme:"",stage:"",risk:"",owner:"",funding:"",school:"",quick:"",mine:""};
+const F={q:"",intake:"",country:"",programme:"",stage:"",decision:"",aid:"",payment:"",risk:"",owner:"",funding:"",school:"",quick:"",mine:""};
 const hash=t=>{let h=7;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;return h};
 const ord=n=>n+(n%10===1&&n%100!==11?"st":n%10===2&&n%100!==12?"nd":n%10===3&&n%100!==13?"rd":"th");
 const CHANNELS=["Call","WhatsApp","Email","SMS","In person","Internal note"];
@@ -331,8 +349,13 @@ const emailOf=n=>n.toLowerCase().replace(/[^a-z]+/g,".").replace(/\.$/,"")+"@exa
 function applyTheme(t){const r=document.documentElement;if(t)r.dataset.theme=t;else r.removeAttribute("data-theme")}
 applyTheme(ls.get("-theme",""));
 const S=i=>STAGES[i];
-const LATE=()=>[S(3),S(4)];           // Offer Made, Financial Aid Review
-const RES=()=>[S(5),S(6)];            // Place Reserved, Ready to Enrol
+const RES=()=>[S(5),S(6)];            // Seat Reserved, Ready to Enrol
+const FIRM=["Admitted","Conditionally Admitted"];   // offers that allow paying the first instalment
+// holds an offer (firm, conditional or preliminary) and has not reserved a seat
+const offerOpen=a=>a.st==="Active"&&a.cur===S(4)&&OFFERS.includes(a.dec);
+const PAID=["First instalment paid","Covered by scholarship"];
+// old (version 2) stage names, so demo edits saved under the old model still attach to their applicant
+const MIGRATE={"Application Started":"Registered","Application Submitted":"Under Review","FIT Challenge":"Under Review","Offer Made":"Decision Issued","Financial Aid Review":"Decision Issued","Place Reserved":"Seat Reserved"};
 const short=i=>i.replace(" 20"," '");
 
 function toast(t){document.querySelectorAll(".toast").forEach(x=>x.remove());const el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2200)}
@@ -343,11 +366,11 @@ async function load(){
   TODAY=iso(new Date());
   const shift=diff(TODAY,D.asof);
   const sh=s=>s?addD(s,shift):s;
-  STAGES=D.stages;CLOSED=D.closed;REASONS=D.reasons;CHECK=D.checklist;OWNERS=D.owners;
+  STAGES=D.stages;CLOSED=D.closed;REASONS=D.reasons;CHECK=D.checklist;OWNERS=D.owners;DECISIONS=D.decisions;OFFERS=D.offers;AID_STAGES=D.aid_stages;AID_DECISIONS=D.aid_decisions;
   RECRUITERS=OWNERS.filter(o=>!/Team$/.test(o));
   Object.entries(D.intakes).forEach(([k,v])=>INTAKES[k]={deadline:sh(v.deadline),start:sh(v.start)});
   DEFAULT_TARGETS=D.targets;TARGETS=ls.get("-targets",JSON.parse(JSON.stringify(D.targets)));
-  A=D.applicants.map(a=>({...a,applied:sh(a.applied),stage_entered:sh(a.stage_entered),history:a.history.map(h=>({...h,date:sh(h.date)}))}));
+  A=D.applicants.map(a=>({...a,applied:sh(a.applied),stage_entered:sh(a.stage_entered),decision_date:sh(a.decision_date),aid_stage_entered:sh(a.aid_stage_entered),aid_decision_date:sh(a.aid_decision_date),history:a.history.map(h=>({...h,date:sh(h.date)})),aid_history:(a.aid_history||[]).map(h=>({...h,date:sh(h.date)}))}));
   D.updates.forEach(u=>{(UPS[u.applicant]=UPS[u.applicant]||[]).push({...u,date:sh(u.date),due:sh(u.due)})});
   // stable keys, plus a contact channel and outcome for each sample update
   Object.values(UPS).forEach(arr=>arr.forEach((u,i)=>{u.key=u.applicant+"|"+i;const h=hash(u.key);
@@ -355,7 +378,7 @@ async function load(){
     if(/^(Moved|Closed)/.test(n)||/Team$/.test(u.by||"")||/committee|panel|verified|confirmed by finance|in review queue|issued/i.test(n)){u.channel="Internal note";u.outcome=null}
     else{const na0=/no repl|no answer|no response|gone quiet/i.test(n);u.channel=na0&&/call/i.test(n)?"Call":/whatsapp/i.test(n)?"WhatsApp":/email|sent .*(pack|letter|reminder)/i.test(n)?"Email":/call|spoke|said|asked/i.test(n)?"Call":["Call","WhatsApp","Email"][h%3];
       const na=/no repl|no answer|no response|gone quiet/i.test(n);u.outcome=na?"No answer":"Reached";u.tries=na?(/three attempts|two calls and an email/i.test(n)?3:1):0}}));
-  added=ls.get("",[]);checks=ls.get("-checks",{});taskDone=ls.get("-tasks",{});xt=ls.get("-xtasks",[]);mail=ls.get("-mail",[]);WIN=ls.get("-win",{...DEFAULT_WIN});
+  added=ls.get("",[]).map(u=>({...u,stage:MIGRATE[u.stage]||u.stage}));checks=ls.get("-checks",{});taskDone=ls.get("-tasks",{});xt=ls.get("-xtasks",[]);mail=ls.get("-mail",[]);WIN=ls.get("-win",{...DEFAULT_WIN});
   USERS=[{n:"Enrollment Lead",r:"Sees every applicant"}].concat(RECRUITERS.map(n=>({n,r:"Recruiter"}))).concat(OWNERS.filter(o=>/Team$/.test(o)).map(n=>({n,r:"Team"})));
   if(!USERS.some(u=>u.n===actor))actor="Enrollment Lead";
   derive();
@@ -379,6 +402,11 @@ function derive(){
       else{if(u.stage!==stage||status!=="Active"){stage=u.stage;entered=u.date;ev.push({stage:u.stage,date:u.date})}status="Active"}
     });
     a.ev=ev;a.cur=stage;a.st=status;a.entered=entered;
+    // admissions and financial aid status fields: start from the record, then apply status changes logged in updates
+    const f={dec:a.decision,cond:a.conditions,acc:a.acceptance,pay:a.payment,aidStage:a.aid_stage,fit:a.fit_status,aidDec:a.aid_decision,aidAward:a.aid_award,aidAcc:a.aid_acceptance};
+    const aev=(a.aid_history||[]).slice();let aidEntered=a.aid_stage_entered;
+    (ad[a.id]||[]).forEach(u=>{if(!u.set)return;Object.entries(u.set).forEach(([k,v])=>{if(k==="aidStage"&&v!==f.aidStage){aev.push({stage:v,date:u.date});aidEntered=u.date}f[k]=v})});
+    Object.assign(a,f);a.aev=aev;a.aidDays=a.aidStage?diff(TODAY,aidEntered||TODAY):null;
     const L=[...ups].reverse().find(u=>u.action||u.risk||CLOSED.includes(u.stage))||ups[ups.length-1]||{};
     a.L=L;
     const last=ups[ups.length-1]||{};
@@ -407,12 +435,12 @@ function derive(){
     // checklist with local overrides
     a.cl=null;
     if(status==="Active"&&RES().includes(stage)){
-      const base=a.checklist||Object.fromEntries(CHECK.map(c=>[c,a.country==="Rwanda"&&/Passport|permit|Equivalence|Flight/.test(c)?"Not needed":"Pending"]));
+      const base=a.checklist||Object.fromEntries(CHECK.map(c=>[c,a.country==="Rwanda"&&/Passport|permit|Police|Equivalence/.test(c)?"Not needed":"Pending"]));
       a.cl={...base,...(checks[a.id]||{})};
     }
     a.pending=a.cl?Object.values(a.cl).filter(v=>v==="Pending").length:0;
     const jan=a.intake===soonest();
-    let p=0;if(status==="Active"){if(a.overdue)p+=3;if(a.stale)p+=2;if(a.risk==="High")p+=3;else if(a.risk==="Medium")p+=1;if(LATE().includes(stage))p+=2;if(jan&&(LATE().includes(stage)||(stage===S(5)&&a.pending)))p+=1;if(!a.action||!a.aowner)p+=1}
+    let p=0;if(status==="Active"){if(a.overdue)p+=3;if(a.stale)p+=2;if(a.risk==="High")p+=3;else if(a.risk==="Medium")p+=1;if(offerOpen(a))p+=2;if(jan&&(offerOpen(a)||(stage===S(5)&&a.pending)))p+=1;if(!a.action||!a.aowner)p+=1}
     a.prio=p;
   });
 }
@@ -483,7 +511,7 @@ function kpis(){
   const wk=Math.max(0,Math.ceil(diff(INTAKES[live].start,TODAY)/7));
   const mt=myOpen().length;
   document.getElementById("kpis").innerHTML=
-   `<button class="kpi" data-go="targets"><b>${rsv}<span style="font-size:18px;color:var(--mut)"> / ${tgt}</span></b><span>${esc(live)} places reserved · ${wk} weeks to start</span></button>`+
+   `<button class="kpi" data-go="targets"><b>${rsv}<span style="font-size:18px;color:var(--mut)"> / ${tgt}</span></b><span>${esc(live)} seats reserved · ${wk} weeks to start</span></button>`+
    `<button class="kpi alert" data-go="followup"><b>${q}</b><span>Need follow-up now${role()==="lead"?"":" (yours)"}</span></button>`+
    `<button class="kpi alert" data-quick="overdue"><b>${od}</b><span>Overdue tasks${role()==="lead"?"":" (yours)"}</span></button>`+
    (role()==="lead"?`<button class="kpi" data-go="applicants"><b>${act.length}</b><span>Active applicants, both intakes</span></button>`:`<button class="kpi" data-go="tasks"><b>${mt}</b><span>Open tasks assigned to you</span></button>`);
@@ -509,7 +537,12 @@ function matches(a){
   if(q==="overdue"&&!a.overdue)return false;
   if(q==="stale"&&!a.stale)return false;
   if(q==="high"&&a.risk!=="High")return false;
-  if(q==="awaiting"&&!(a.st==="Active"&&LATE().includes(a.cur)))return false;
+  if(q==="awaiting"&&!offerOpen(a))return false;
+  if(q==="aidwait"&&!(a.st==="Active"&&a.aidStage==="Under Review"&&!a.aidDec&&a.aidDays>30))return false;
+  if(q==="po"&&!(a.st==="Active"&&a.dec==="Preliminary Offer"))return false;
+  if(F.decision){if(F.decision==="__none"){if(a.dec)return false}else if(a.dec!==F.decision)return false}
+  if(F.aid){const v=F.aid;if(v==="__no"){if(a.aid_requested)return false}else if(v==="__yes"){if(!a.aid_requested)return false}else if(v.startsWith("s:")){if(a.aidStage!==v.slice(2)||a.aidDec&&v.slice(2)!=="Decision Issued"&&a.aidStage!=="Eligibility Check")return false}else if(v.startsWith("d:")){if(a.aidDec!==v.slice(2))return false}}
+  if(F.payment&&a.pay!==F.payment)return false;
   if(q==="prearrival"&&!(a.st==="Active"&&a.pending))return false;
   if(q==="rolled"&&!a.rolled_from)return false;
   if(q==="noowner"&&!(a.st==="Active"&&(!a.action||!a.aowner)))return false;
@@ -539,7 +572,7 @@ function rows(list){
     <td class="full"><div class="nm">${esc(a.name)}${ib(a)}</div><div class="id">${esc(a.id)} · ${esc(a.programme.replace(/^B(Sc|A) /,""))}</div></td>
     <td data-l="Country" class="hide-m">${esc(a.country)}</td>
     <td data-l="School" class="hide-m">${a.high_school?esc(a.high_school):'<span class="hot">Missing</span>'}<div class="reason">${esc(a.school_type)}</div></td>
-    <td>${stagePill(a)}<div class="reason">${a.st==="Active"?a.days+" days in stage"+(a.pending?" · "+a.pending+" pre-arrival pending":""):""}</div></td>
+    <td>${stagePill(a)}<div class="reason">${a.dec&&a.cur===S(4)?esc(a.dec)+" · ":""}${a.st==="Active"?a.days+" days in stage"+(a.pending?" · "+a.pending+" pre-arrival pending":""):""}</div>${a.aid_requested?`<div class="aidl">Aid: <b>${esc(a.aidDec||a.aidStage||"Requested")}</b>${a.aidStage==="Under Review"&&!a.aidDec&&a.aidDays!=null?" · "+a.aidDays+" days":""}</div>`:""}</td>
     <td>${riskCell(a)}</td>
     <td class="full">${actionCell(a)}</td>
     <td data-l="Last update" class="hide-m"><span class="${a.stale?"stale":""}">${a.since===0?"Today":a.since+"d ago"}</span></td>
@@ -552,8 +585,8 @@ function tableHTML(list,limit){
 function opt(v,l,cur){return `<option value="${esc(v)}"${v===cur?" selected":""}>${esc(l)}</option>`}
 
 /* ---------- Applicants ---------- */
-const QUICK=[["active","Active only"],["overdue","Overdue task"],["stale","No update 14+ days"],["attempts","2+ unanswered contacts"],["high","High risk"],["awaiting","Offer made, no place reserved"],["prearrival","Pre-arrival items pending"],["rolled","Rolled over from January"],["noowner","Missing next action or owner"],["noschool","No high school recorded"]];
-const FL={intake:"Intake",country:"Country",programme:"Programme",stage:"Stage",risk:"Risk",owner:"Owner",funding:"Funding",school:"School type",quick:"View"};
+const QUICK=[["active","Active only"],["overdue","Overdue task"],["stale","No update 14+ days"],["attempts","2+ unanswered contacts"],["high","High risk"],["awaiting","Holds an offer, seat not reserved"],["aidwait","Aid under review 30+ days"],["po","Preliminary offer: equivalence pending"],["prearrival","Pre-arrival items pending"],["rolled","Rolled over from January"],["noowner","Missing next action or owner"],["noschool","No high school recorded"]];
+const FL={intake:"Intake",country:"Country",programme:"Programme",stage:"Admission stage",decision:"Decision",aid:"Financial aid",payment:"Payment",risk:"Risk",owner:"Owner",funding:"Funding",school:"School type",quick:"View"};
 function activeFilters(){return Object.keys(FL).filter(k=>F[k])}
 function viewApplicants(){
   const pool=SA();
@@ -562,7 +595,7 @@ function viewApplicants(){
   const sel=(k,label,vals)=>`<select data-f="${k}" aria-label="${label}">${opt("",label,F[k])}${vals.map(v=>Array.isArray(v)?opt(v[0],v[1],F[k]):opt(v,v,F[k])).join("")}</select>`;
   CURLIST=list.map(a=>a.id);
   const af=activeFilters();
-  const lab=k=>k==="quick"?(QUICK.find(q=>q[0]===F.quick)||[0,F.quick])[1]:k==="stage"&&F.stage==="__closed"?"Closed":F[k];
+  const lab=k=>k==="quick"?(QUICK.find(q=>q[0]===F.quick)||[0,F.quick])[1]:k==="stage"&&F.stage==="__closed"?"Closed":k==="decision"&&F.decision==="__none"?"None yet":k==="aid"?({"__no":"Not requested","__yes":"Requested"}[F.aid]||F.aid.slice(2)):F[k];
   return `${role()==="lead"?"":`<div class="scope">Signed in as <b>${esc(actor)}</b>. You see the ${pool.length} applicants you own or hold a task on. The Enrollment Lead sees everyone.</div>`}
   <div class="bar">
     ${role()==="lead"?`<div class="seg" role="group" aria-label="Whose applicants"><button data-mine="" aria-pressed="${!F.mine}">All</button><button data-mine="1" aria-pressed="${!!F.mine}">Mine</button></div>`:""}
@@ -575,7 +608,10 @@ function viewApplicants(){
     ${sel("intake","Both intakes",Object.keys(INTAKES))}
     ${sel("country","All countries",uniq("country"))}
     ${sel("programme","All programmes",uniq("programme"))}
-    ${sel("stage","All stages",STAGES.concat([["__closed","Closed (withdrawn, deferred, not admitted)"]]))}
+    ${sel("stage","All admission stages",STAGES.concat([["__closed","Closed (withdrawn, declined, deferred, not admitted)"]]))}
+    ${sel("decision","Any admission decision",DECISIONS.concat([["__none","No decision yet"]]))}
+    ${sel("aid","Any financial aid status",[["__no","Aid not requested"],["__yes","Aid requested"]].concat(AID_STAGES.map(x=>["s:"+x,"Aid stage: "+x])).concat(AID_DECISIONS.map(x=>["d:"+x,"Aid decision: "+x])))}
+    ${sel("payment","Any payment status",["Not paid","First instalment paid","Covered by scholarship"])}
     ${sel("risk","Any risk",["High","Medium","Low"])}
     ${sel("owner","Any owner",OWNERS)}
     ${sel("funding","Any funding",uniq("funding"))}
@@ -596,11 +632,11 @@ function groupedHTML(list){
 /* ---------- Follow-up ---------- */
 const GROUPS=()=>{
   const act=SA().filter(a=>a.st==="Active"),live=soonest();
-  const late=a=>LATE().includes(a.cur)&&a.risk!=="Low";
+  const late=a=>offerOpen(a)&&a.risk!=="Low";
   return [
     ["Overdue next actions","The agreed next step has passed its due date. Oldest first.","overdue",act.filter(a=>a.overdue).sort((x,y)=>x.due<y.due?-1:1)],
-    [live+": place reserved, pre-arrival items pending","Classes start soon. Each of these students still has documents or travel to sort.","prearrival",act.filter(a=>!a.overdue&&a.intake===live&&a.pending).sort((x,y)=>y.pending-x.pending)],
-    ["Offer made or in aid review, flagged at risk","Closest to reserving a place and most likely to be lost. Highest priority first.","awaiting",act.filter(a=>!a.overdue&&!(a.intake===live&&a.pending)&&late(a)).sort((x,y)=>y.prio-x.prio)],
+    [live+": seat reserved, pre-arrival items pending","Classes start soon. Each of these students still has documents or travel to sort.","prearrival",act.filter(a=>!a.overdue&&a.intake===live&&a.pending).sort((x,y)=>y.pending-x.pending)],
+    ["Holding an offer, seat not reserved, flagged at risk","Closest to reserving a seat and most likely to be lost, often while waiting on aid or an equivalence certificate. Highest priority first.","awaiting",act.filter(a=>!a.overdue&&!(a.intake===live&&a.pending)&&late(a)).sort((x,y)=>y.prio-x.prio)],
     ["No update in 14+ days","Records that have gone quiet. Longest silence first.","stale",act.filter(a=>!a.overdue&&!(a.intake===live&&a.pending)&&!late(a)&&a.stale).sort((x,y)=>y.since-x.since)],
     ["Missing a next action or owner","Nobody is clearly responsible for these.","noowner",act.filter(a=>!a.overdue&&!a.stale&&!(a.intake===live&&a.pending)&&!late(a)&&(!a.action||!a.aowner))]
   ];
@@ -620,7 +656,7 @@ function viewHome(){
   CURLIST=att.map(a=>a.id);
   const lead=role()==="lead",live=soonest();
   const tgt=Object.values(TARGETS[live]||{}).reduce((s,v)=>s+(+v||0),0),rsv=A.filter(a=>a.st==="Active"&&a.intake===live&&RES().includes(a.cur)).length;
-  const tiles=lead?[["targets","",rsv+" / "+tgt,live+" places reserved"],["followup","alert",scope.filter(a=>a.prio>=4).length,"Applicants need follow-up now"],["applicants","alert",scope.filter(a=>a.overdue).length,"Overdue tasks across the team"],["bell","",un,"Unread notifications"]]
+  const tiles=lead?[["targets","",rsv+" / "+tgt,live+" seats reserved"],["followup","alert",scope.filter(a=>a.prio>=4).length,"Applicants need follow-up now"],["applicants","alert",scope.filter(a=>a.overdue).length,"Overdue tasks across the team"],["bell","",un,"Unread notifications"]]
     :[["tasks","",mine.length,"Open tasks assigned to you"],["tasks","alert",od.length,"Of them overdue"],["applicants","",scope.length,"Active applicants you look after"],["bell","",un,"Unread notifications"]];
   const taskList=od.concat(today).concat(mine.filter(x=>x.t.u.due>TODAY).sort((x,y)=>x.t.u.due<y.t.u.due?-1:1)).slice(0,7);
   return `<div class="homehd">${avatar(actor,1)}<div><h2>${greet}, ${esc(actor.split(" ")[0]==="Enrollment"?"team lead":actor.split(" ")[0])}</h2><div class="sub">${esc(roleOf(actor))} · ${lead?"you see every applicant":"you see the applicants you look after"}</div></div></div>
@@ -651,7 +687,7 @@ function viewTasks(){
 function viewTargets(){
   const act=A.filter(a=>a.st==="Active");
   const te=ls.get("-tedit",null);
-  const how=`<div class="howt"><div><h3>How targets are set</h3><p>Each programme has a target number of reserved places for each intake, agreed with leadership from last year's results and campus capacity. Progress counts students at Place Reserved or Ready to Enrol. The line on each bar shows where the intake should be by now if places arrive evenly across the recruitment window, so a red bar means behind pace, not just behind target.</p><p class="reason">${te?"Last changed by "+esc(te.by)+" on "+fmt(te.date)+".":"Using the default sample targets."} ${role()==="lead"?"":"Only the Enrollment Lead can change targets."}</p></div>${role()==="lead"?(editT?`<div class="bar" style="margin:0"><button class="btn" id="saveT">Save targets</button><button class="btn ghost" id="cancelT">Cancel</button></div>`:`<button class="btn" id="editT">Edit targets</button>`):""}</div>`;
+  const how=`<div class="howt"><div><h3>How targets are set</h3><p>Each programme has a target number of reserved seats for each intake, agreed with leadership from last year's results and campus capacity. Progress counts applicants at Seat Reserved or Ready to Enrol: first tuition instalment paid, or a scholarship contract signed. The line on each bar shows where the intake should be by now if places arrive evenly across the recruitment window, so a red bar means behind pace, not just behind target.</p><p class="reason">${te?"Last changed by "+esc(te.by)+" on "+fmt(te.date)+".":"Using the default sample targets."} ${role()==="lead"?"":"Only the Enrollment Lead can change targets."}</p></div>${role()==="lead"?(editT?`<div class="bar" style="margin:0"><button class="btn" id="saveT">Save targets</button><button class="btn ghost" id="cancelT">Cancel</button></div>`:`<button class="btn" id="editT">Edit targets</button>`):""}</div>`;
   return how+Object.keys(INTAKES).map(ik=>{
     const I=INTAKES[ik],wk=Math.max(0,diff(I.start,TODAY)/7),open=I.deadline>=TODAY;
     // pace: a recruitment window of about 9 months before classes start; expected share reserved grows with time elapsed
@@ -660,7 +696,7 @@ function viewTargets(){
     const rows=progs.map(p=>{
       const g=act.filter(a=>a.intake===ik&&a.programme===p);
       const r=g.filter(a=>RES().includes(a.cur)).length;
-      const pipe=g.filter(a=>LATE().includes(a.cur)).length;
+      const pipe=g.filter(a=>offerOpen(a)).length;
       const t=+TARGETS[ik][p]||0;
       const pct=t?Math.round(100*r/t):0;
       return{p,t,r,pipe,gap:Math.max(0,t-r),pct,behind:pct<exp-10};
@@ -674,12 +710,12 @@ function viewTargets(){
       <div class="ihead"><h3>${esc(ik)}</h3><div class="meta">Application deadline ${fmt(I.deadline)}${open?"":" (closed)"} · classes start ${fmt(I.start)} · ${Math.round(wk)} weeks away</div>
         <div class="meta">${editT?`<label>Recruitment window <input class="tinput" type="number" min="4" max="78" data-win="${esc(ik)}" value="${+WIN[ik]||39}"> weeks before classes start</label>`:`Pace line assumes a ${+WIN[ik]||39}-week recruitment window${role()==="lead"?` · <button class="linkbtn" style="color:var(--slate)" id="editT">Edit</button>`:""}`}</div></div>
       <div class="big">
-        <div><b>${T.r} / ${T.t}</b><span>places reserved against target</span></div>
+        <div><b>${T.r} / ${T.t}</b><span>seats reserved against target</span></div>
         <div><b class="${T.t&&100*T.r/T.t<exp-10?"hot":""}">${T.t?Math.round(100*T.r/T.t):0}%</b><span>of target · expected about ${exp}% by now</span></div>
         <div><b class="${T.gap?"hot":""}">${T.gap}</b><span>${esc(verdict)}</span></div>
-        <div><b>${T.pipe}</b><span>offers or aid decisions still open</span></div>
+        <div><b>${T.pipe}</b><span>offers held, seat not yet reserved</span></div>
       </div>
-      <div class="scroll"><table class="mini"><thead><tr><th>Programme</th><th class="n">Target</th><th class="n">Reserved</th><th style="width:28%">Progress · line = expected by now</th><th class="n">Gap</th><th class="n">Open offers and aid</th></tr></thead><tbody>
+      <div class="scroll"><table class="mini"><thead><tr><th>Programme</th><th class="n">Target</th><th class="n">Reserved</th><th style="width:28%">Progress · line = expected by now</th><th class="n">Gap</th><th class="n">Offers held, seat not reserved</th></tr></thead><tbody>
       ${rows.map(x=>`<tr><td>${esc(x.p)}</td><td class="n">${editT?`<input class="tinput" type="number" min="0" data-ti="${esc(ik)}|${esc(x.p)}" value="${x.t}">`:x.t}</td><td class="n">${x.r}</td><td><div class="prog"><i class="${x.behind?"lo":""}" style="width:${Math.min(100,x.pct)}%"></i><b style="left:${exp}%" title="Expected by now"></b></div><span class="reason">${x.pct}%${x.behind?" · behind pace":""}</span></td><td class="n ${x.gap?"hot":""}">${x.gap}</td><td class="n">${x.pipe}${wk<=8&&x.gap&&x.pipe<x.gap*2?' <span class="reason">(thin)</span>':""}</td></tr>`).join("")}
       </tbody></table></div>
       ${res.length?`<h3 style="margin:16px 0 6px;font-size:14px">Pre-arrival items still pending · ${res.filter(a=>a.pending).length} of ${res.length} reserved students have at least one</h3>${hb(pend,Math.max(1,...pend.map(x=>x.v)))}`:""}
@@ -692,9 +728,10 @@ function inWin(d,from,to){return d>from&&d<=to}
 function viewWeek(){
   const t0=addD(TODAY,-7),t1=addD(TODAY,-14);
   const cnt=(test,from,to)=>A.reduce((s,a)=>s+a.ev.filter(e=>test(e)&&inWin(e.date,from,to)).length,0);
-  const metrics=[["New applications",e=>e.stage===S(0)],["Applications submitted",e=>e.stage===S(1)],["Moved to FIT Challenge",e=>e.stage===S(2)],["Offers made",e=>e.stage===S(3)],["Places reserved",e=>e.stage===S(5)],["Ready to enrol",e=>e.stage===S(6)],["Withdrawn",e=>e.stage==="Withdrawn"]];
+  const metrics=[["New registrations",e=>e.stage===S(0)],["Applications submitted",e=>e.stage===S(3)],["Admission decisions issued",e=>e.stage===S(4)],["Seats reserved",e=>e.stage===S(5)],["Ready to enrol",e=>e.stage===S(6)],["Withdrawn or declined",e=>e.stage==="Withdrawn"||e.stage==="Offer Declined"]];
   const ups=(from,to)=>A.reduce((s,a)=>s+a.ups.filter(u=>inWin(u.date,from,to)).length,0);
-  const rowsM=metrics.map(([l,f])=>({l,a:cnt(f,t0,TODAY),b:cnt(f,t1,t0),bad:l==="Withdrawn"})).concat([{l:"Updates logged",a:ups(t0,TODAY),b:ups(t1,t0)}]);
+  const aidCnt=(from,to)=>A.reduce((s,a)=>s+a.aev.filter(e=>e.stage==="Decision Issued"&&inWin(e.date,from,to)).length,0);
+  const rowsM=metrics.map(([l,f])=>({l,a:cnt(f,t0,TODAY),b:cnt(f,t1,t0),bad:l.startsWith("Withdrawn")})).concat([{l:"Financial aid decisions issued",a:aidCnt(t0,TODAY),b:aidCnt(t1,t0)},{l:"Updates logged",a:ups(t0,TODAY),b:ups(t1,t0)}]);
   const dl=(a,b,bad)=>{const d=a-b;if(!d)return`<span class="delta flat">no change</span>`;const good=bad?d<0:d>0;return`<span class="delta ${good?"up":"down"}">${d>0?"▲ +":"▼ "}${d}</span>`};
   const act=A.filter(a=>a.st==="Active");
   const sc=(role()==="recruiter"?[actor]:RECRUITERS).map(o=>{
@@ -709,8 +746,8 @@ function viewWeek(){
   const live=soonest(),I=INTAKES[live];
   const tgt=Object.values(TARGETS[live]).reduce((s,v)=>s+(+v||0),0);
   const rsv=act.filter(a=>a.intake===live&&RES().includes(a.cur)).length;
-  const aid=act.filter(a=>a.intake===live&&a.cur===S(4)).length;
-  const offers=act.filter(a=>a.intake===live&&a.cur===S(3)).length;
+  const aid=act.filter(a=>a.intake===live&&offerOpen(a)&&a.aid_requested&&!a.aidDec).length;
+  const offers=act.filter(a=>a.intake===live&&offerOpen(a)).length;
   const pendS=act.filter(a=>a.intake===live&&a.pending).length;
   const rc={};act.filter(a=>a.risk!=="Low"&&a.reason).forEach(a=>rc[a.reason]=(rc[a.reason]||0)+1);
   const top=Object.entries(rc).sort((a,b)=>b[1]-a[1])[0]||["none",0];
@@ -720,9 +757,9 @@ function viewWeek(){
   const sgn=(a,b)=>a===b?"same as last week":a>b?`up from ${b}`:`down from ${b}`;
   const summary=`Week ending ${fmt(TODAY)}
 
-${live}: ${rsv} of ${tgt} places reserved (${tgt?Math.round(100*rsv/tgt):0}%), classes start ${fmt(I.start)}, ${Math.round(diff(I.start,TODAY)/7)} weeks away. ${offers} students hold an offer and ${aid} are waiting on a financial aid decision. ${pendS} reserved students still have pre-arrival items pending.
+${live}: ${rsv} of ${tgt} seats reserved (${tgt?Math.round(100*rsv/tgt):0}%), classes start ${fmt(I.start)}, ${Math.round(diff(I.start,TODAY)/7)} weeks away. ${offers} applicants hold an offer without a reserved seat, ${aid} of them still waiting on a financial aid decision. ${pendS} reserved students still have pre-arrival items pending.
 
-This week: ${m("New applications").a} new applications (${sgn(m("New applications").a,m("New applications").b)}), ${m("Offers made").a} offers made, ${m("Places reserved").a} places reserved (${sgn(m("Places reserved").a,m("Places reserved").b)}), ${m("Withdrawn").a} withdrawals.
+This week: ${m("New registrations").a} new registrations (${sgn(m("New registrations").a,m("New registrations").b)}), ${m("Admission decisions issued").a} admission decisions, ${m("Seats reserved").a} seats reserved (${sgn(m("Seats reserved").a,m("Seats reserved").b)}), ${m("Withdrawn or declined").a} withdrawals or declined offers, ${m("Financial aid decisions issued").a} financial aid decisions.
 
 Watch: ${odAll} next actions are overdue, ${odTop.od} of them with ${odTop.o}. The most common risk is "${top[0].toLowerCase()}" (${top[1]} applicants).`;
   return `<div class="ig">
@@ -730,7 +767,7 @@ Watch: ${odAll} next actions are overdue, ${odTop.od} of them with ${odTop.o}. T
       <div class="scroll"><table class="mini"><thead><tr><th>Measure</th><th class="n">This week</th><th class="n">Last week</th><th class="n">Change</th></tr></thead><tbody>${rowsM.map(r=>`<tr><td>${r.l}</td><td class="n">${r.a}</td><td class="n">${r.b}</td><td class="n">${dl(r.a,r.b,r.bad)}</td></tr>`).join("")}</tbody></table></div></div>
     <div class="card"><h3>Weekly update, ready to share</h3><p class="k">Written from the live data. Copy it into email or Slack.</p><div class="summary" id="sumtext">${esc(summary)}</div><button class="btn small" id="copySum">Copy summary</button></div>
     <div class="card wide"><h3>Recruiter scorecard</h3><p class="k">Activity in the last 7 days and the follow-up each recruiter is carrying now</p>
-      <div class="scroll"><table class="mini"><thead><tr><th>Recruiter</th><th class="n">Active caseload</th><th class="n">Updates logged</th><th class="n">Stage moves</th><th class="n">Places reserved</th><th class="n">Overdue now</th><th class="n">No update 14+ days</th></tr></thead><tbody>${sc.map(r=>`<tr><td>${esc(r.o)}</td><td class="n">${r.n}</td><td class="n">${r.logged}</td><td class="n">${r.moved}</td><td class="n">${r.rsv}</td><td class="n ${r.od>=20?"hot":""}">${r.od}</td><td class="n ${r.stale>=20?"hot":""}">${r.stale}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="scroll"><table class="mini"><thead><tr><th>Recruiter</th><th class="n">Active caseload</th><th class="n">Updates logged</th><th class="n">Stage moves</th><th class="n">Seats reserved</th><th class="n">Overdue now</th><th class="n">No update 14+ days</th></tr></thead><tbody>${sc.map(r=>`<tr><td>${esc(r.o)}</td><td class="n">${r.n}</td><td class="n">${r.logged}</td><td class="n">${r.moved}</td><td class="n">${r.rsv}</td><td class="n ${r.od>=20?"hot":""}">${r.od}</td><td class="n ${r.stale>=20?"hot":""}">${r.stale}</td></tr>`).join("")}</tbody></table></div></div>
   </div>`;
 }
 
@@ -738,31 +775,46 @@ Watch: ${odAll} next actions are overdue, ${odTop.od} of them with ${odTop.o}. T
 function hb(items,max){
   return `<div class="hb">${items.map(it=>`<div class="lab" title="${esc(it.l)}">${esc(it.l)}</div><div class="t"><i class="${it.r?"r":""}" style="width:${max?Math.max(1,100*it.v/max):0}%"></i></div><div class="v">${it.t??it.v}</div>${it.c?`<div></div><div class="conv">${it.c}</div>`:""}`).join("")}</div>`;
 }
-const reached=(a,s)=>a.ev.some(h=>h.stage===s)||(a.st==="Active"&&STAGES.indexOf(a.cur)>=STAGES.indexOf(s)&&s!==S(4));
+const reached=(a,s)=>a.ev.some(h=>h.stage===s)||(a.st==="Active"&&STAGES.indexOf(a.cur)>=STAGES.indexOf(s));
+const everOffer=a=>OFFERS.includes(a.dec)||(a.dec==="Waitlisted"&&false);
+const seat=a=>reached(a,S(5));
 function viewInsights(){
   const pool=F.intake?A.filter(a=>a.intake===F.intake):A;
   const act=pool.filter(a=>a.st==="Active");
-  const fs=STAGES.filter(s=>s!==S(4));
-  const fn=fs.map(s=>({l:s,v:pool.filter(a=>reached(a,s)).length}));
-  fn.forEach((f,i)=>{if(i)f.c=(fn[i-1].v?Math.round(100*f.v/fn[i-1].v):0)+"% of previous stage"});
+  // admissions funnel: the published journey, then decision, offer, seat and readiness
+  const steps=[["Registered",a=>true],["More About You",a=>reached(a,S(1))],["Finances",a=>reached(a,S(2))],["Submitted for review",a=>reached(a,S(3))],["Decision issued",a=>reached(a,S(4))],["Offer made (any type)",a=>everOffer(a)],["Seat reserved",seat],["Ready to enrol",a=>reached(a,S(6))]];
+  const fn=steps.map(([l,f])=>({l,v:pool.filter(f).length}));
+  fn.forEach((x,i)=>{if(i)x.c=(fn[i-1].v?Math.round(100*x.v/fn[i-1].v):0)+"% of previous step"});
+  // financial aid funnel: only applicants who requested aid
+  const ar=pool.filter(a=>a.aid_requested);
+  const ast=s=>a=>a.aev.some(e=>e.stage===s);
+  const asteps=[["Reached Finances: aid workflow started",a=>a.aev.length>0],["Eligible to apply",a=>a.aidDec!=="Not eligible"&&a.aev.some(e=>e.stage==="Application")],["Supporting documents",ast("Supporting Documents")],["FIT Challenge completed",a=>a.fit==="Completed"],["Under aid review",ast("Under Review")],["Aid decision issued",a=>["Offered","Waitlisted","Declined"].includes(a.aidDec)],["Aid offered",a=>a.aidDec==="Offered"],["Aid accepted",a=>a.aidAcc==="Accepted"]];
+  const afn=asteps.map(([l,f])=>({l,v:ar.filter(f).length}));
+  afn.forEach((x,i)=>{if(i)x.c=(afn[i-1].v?Math.round(100*x.v/afn[i-1].v):0)+"% of previous step"});
+  // waiting time: admission stage ages, plus aid review age
   const age=STAGES.filter(s=>s!==S(6)).map(s=>{const v=act.filter(a=>a.cur===s).map(a=>a.days).sort((x,y)=>x-y);const md=v.length?v[Math.floor(v.length/2)]:0;return{l:s,v:md,t:md+" days · "+v.length}});
+  const av=act.filter(a=>a.aidStage==="Under Review"&&!a.aidDec).map(a=>a.aidDays).sort((x,y)=>x-y);
+  age.push({l:"Aid: Under Review",v:av.length?av[Math.floor(av.length/2)]:0,t:(av.length?av[Math.floor(av.length/2)]:0)+" days · "+av.length});
   const maxAge=Math.max(1,...age.map(x=>x.v));age.forEach(x=>{if(x.v===maxAge)x.r=1});
   const rc={};act.forEach(a=>{if(a.reason)rc[a.reason]=(rc[a.reason]||0)+1});
   const rs=Object.entries(rc).sort((a,b)=>b[1]-a[1]).map(([l,v],i)=>({l,v,r:i===0}));
-  const conv=(key,vals)=>vals.map(v=>{const adm=pool.filter(a=>a[key]===v&&reached(a,S(3)));const dep=adm.filter(a=>reached(a,S(5)));const p=adm.length?Math.round(100*dep.length/adm.length):0;return{l:v,v:p,t:p+"% · "+dep.length+"/"+adm.length}});
-  const byF=conv("funding",["Sponsored","Self-funded","Grant requested","Scholarship requested"]);
-  const byS=conv("school_type",["International","Private","Public"]);
-  const src=uniq("source").map(s=>{const g=pool.filter(a=>a.source===s);const c=g.filter(a=>reached(a,S(1))).length;const d=g.filter(a=>reached(a,S(5))).length;return{s,n:g.length,c:g.length?Math.round(100*c/g.length):0,d,dp:g.length?(100*d/g.length).toFixed(1):"0"}}).sort((a,b)=>b.dp-a.dp);
-  const ctry=uniq("country").map(c=>{const g=pool.filter(a=>a.country===c);const adm=g.filter(a=>reached(a,S(3))).length;const dep=g.filter(a=>reached(a,S(5))).length;const aff=g.filter(a=>a.reason==="Affordability / funding gap").length;return{c,n:g.length,adm,dep,rate:adm?Math.round(100*dep/adm):0,aff}}).sort((a,b)=>b.n-a.n);
-  return `<div class="bar"><select data-f="intake" aria-label="Intake">${opt("","Both intakes",F.intake)}${Object.keys(INTAKES).map(i=>opt(i,i,F.intake)).join("")}</select><span class="count">${pool.length} applicants in view</span></div>
+  // seat reservation, denominator = applicants holding a firm or conditional offer (a preliminary offer cannot pay yet)
+  const firm=pool.filter(a=>FIRM.includes(a.dec));
+  const grp=[["No aid: self-funded",a=>!a.aid_requested&&a.funding==="Self-funded"],["No aid: sponsored",a=>!a.aid_requested&&a.funding==="Sponsored"],["Aid requested: offered",a=>a.aid_requested&&a.aidDec==="Offered"],["Aid requested: still waiting",a=>a.aid_requested&&!a.aidDec],["Aid requested: declined, waitlisted or not eligible",a=>a.aid_requested&&a.aidDec&&a.aidDec!=="Offered"]];
+  const byF=grp.map(([l,f])=>{const g=firm.filter(f),d=g.filter(seat).length,p=g.length?Math.round(100*d/g.length):0;return{l,v:p,t:p+"% · "+d+"/"+g.length}});
+  const byS=["International","Private","Public"].map(v=>{const g=firm.filter(a=>a.school_type===v),d=g.filter(seat).length,p=g.length?Math.round(100*d/g.length):0;return{l:v,v:p,t:p+"% · "+d+"/"+g.length}});
+  const src=uniq("source").map(s=>{const g=pool.filter(a=>a.source===s);const c=g.filter(a=>reached(a,S(3))).length;const d=g.filter(seat).length;return{s,n:g.length,c:g.length?Math.round(100*c/g.length):0,d,dp:g.length?(100*d/g.length).toFixed(1):"0"}}).sort((a,b)=>b.dp-a.dp);
+  const ctry=uniq("country").map(c=>{const g=pool.filter(a=>a.country===c);const fo=g.filter(a=>FIRM.includes(a.dec)).length;const dep=g.filter(seat).length;const aff=g.filter(a=>a.reason==="Affordability / funding gap").length;return{c,n:g.length,adm:fo,dep,rate:fo?Math.round(100*dep/fo):0,aff}}).sort((a,b)=>b.n-a.n);
+  return `<div class="bar"><select data-f="intake" aria-label="Intake">${opt("","Both intakes",F.intake)}${Object.keys(INTAKES).map(i=>opt(i,i,F.intake)).join("")}</select><span class="count">${pool.length} applicants in view · ${ar.length} plan to request financial aid</span></div>
   <div class="ig">
-   <div class="card"><h3>Most offers do not yet turn into a reserved place</h3><p class="k">Applicants who have ever reached each stage</p>${hb(fn,fn[0].v)}</div>
-   <div class="card"><h3>Where active applicants are waiting longest</h3><p class="k">Median days in current stage · number of active applicants</p>${hb(age,maxAge)}</div>
-   <div class="card"><h3>Aid seekers reserve places far less often</h3><p class="k">Share of applicants with an offer who reserved a place, by funding route</p>${hb(byF,100)}</div>
-   <div class="card"><h3>Public-school applicants reserve least</h3><p class="k">Share of applicants with an offer who reserved a place, by school type</p>${hb(byS,100)}</div>
+   <div class="card"><h3>Admissions funnel</h3><p class="k">Applicants who have ever reached each step, all ${pool.length} in view. Financial aid is not a step here: it runs alongside, below.</p>${hb(fn,fn[0].v)}</div>
+   <div class="card"><h3>Financial aid funnel</h3><p class="k">Only the ${ar.length} applicants planning to request aid. Their aid workflow starts when they reach the Finances stage. The FIT Challenge is a stage of the aid application, not of admissions.</p>${hb(afn,Math.max(1,afn[0].v))}</div>
+   <div class="card"><h3>Seat reservation by funding and aid outcome</h3><p class="k">Denominator: applicants holding a firm or conditional offer. Preliminary offers are left out because they cannot pay yet.</p>${hb(byF,100)}</div>
+   <div class="card"><h3>Where active applicants are waiting longest</h3><p class="k">Median days in current admission stage · count. The last row is the financial aid review, measured separately.</p>${hb(age,maxAge)}</div>
+   <div class="card"><h3>Seat reservation by school type</h3><p class="k">Same denominator: firm or conditional offer holders</p>${hb(byS,100)}</div>
    <div class="card"><h3>Why active applicants are flagged</h3><p class="k">Reason on the latest update, active applicants only</p>${hb(rs,rs.length?rs[0].v:1)}</div>
-   <div class="card"><h3>Lead sources by quality</h3><p class="k">Reserved places per 100 applications compares volume and quality fairly</p><div class="scroll"><table class="mini"><thead><tr><th>Source</th><th class="n">Apps</th><th class="n">Submitted</th><th class="n">Reserved</th><th class="n">Per 100</th></tr></thead><tbody>${src.map(r=>`<tr><td>${esc(r.s)}</td><td class="n">${r.n}</td><td class="n">${r.c}%</td><td class="n">${r.d}</td><td class="n">${r.dp}</td></tr>`).join("")}</tbody></table></div></div>
-   <div class="card wide"><h3>Market view</h3><p class="k">By country. Small markets have few records, so treat their rates with care.</p><div class="scroll"><table class="mini"><thead><tr><th>Country</th><th class="n">Applications</th><th class="n">Offers</th><th class="n">Reserved</th><th class="n">Offer to reserved</th><th class="n">Affordability flags</th></tr></thead><tbody>${ctry.map(r=>`<tr><td>${esc(r.c)}</td><td class="n">${r.n}</td><td class="n">${r.adm}</td><td class="n">${r.dep}</td><td class="n ${r.adm>=15&&r.rate<15?"hot":""}">${r.rate}%</td><td class="n">${r.aff}</td></tr>`).join("")}</tbody></table></div></div>
+   <div class="card wide"><h3>Lead sources by quality</h3><p class="k">Submitted = reached admissions review. Seats per 100 applications compares volume and quality fairly.</p><div class="scroll"><table class="mini"><thead><tr><th>Source</th><th class="n">Registrations</th><th class="n">Submitted</th><th class="n">Seats reserved</th><th class="n">Per 100</th></tr></thead><tbody>${src.map(r=>`<tr><td>${esc(r.s)}</td><td class="n">${r.n}</td><td class="n">${r.c}%</td><td class="n">${r.d}</td><td class="n">${r.dp}</td></tr>`).join("")}</tbody></table></div></div>
+   <div class="card wide"><h3>Market view</h3><p class="k">By country. Offer to seat uses firm or conditional offers as the denominator. Small markets have few records, so treat their rates with care.</p><div class="scroll"><table class="mini"><thead><tr><th>Country</th><th class="n">Registrations</th><th class="n">Firm or conditional offers</th><th class="n">Seats reserved</th><th class="n">Offer to seat</th><th class="n">Affordability flags</th></tr></thead><tbody>${ctry.map(r=>`<tr><td>${esc(r.c)}</td><td class="n">${r.n}</td><td class="n">${r.adm}</td><td class="n">${r.dep}</td><td class="n ${r.adm>=15&&r.rate<15?"hot":""}">${r.rate}%</td><td class="n">${r.aff}</td></tr>`).join("")}</tbody></table></div></div>
   </div>`;
 }
 
@@ -775,9 +827,9 @@ function viewQuality(){
   return `<div class="dq">${c.map(([q,n,t,p])=>`<div class="card"><h3>${t}</h3><b>${n}</b><p class="k">${p}</p><button class="btn small ghost" data-quick="${q}">Show these</button></div>`).join("")}</div>
   <div class="card" style="margin-top:18px"><h3>How data moves from the CRM into the tracker</h3><p class="k">The CRM stays the system of record. The tracker reads from it, adds the enrollment team's working layer on top, and writes the team's work back.</p>
     <div class="flow">
-      <div class="fbox"><h4>CRM</h4><ul><li>Applicant and contact details</li><li>Applications, programme, intake</li><li>Stage and stage dates</li><li>Deposit payments</li><li>Financial aid records</li><li>Documents and permits</li><li>Record owner (recruiter)</li></ul></div>
+      <div class="fbox"><h4>CRM</h4><ul><li>Applicant and contact details</li><li>Applications, programme, intake</li><li>Stage and stage dates</li><li>Decision and offer acceptance</li><li>First tuition instalment</li><li>Financial aid application and decision</li><li>Documents and permits</li><li>Record owner (recruiter)</li></ul></div>
       <div class="farrow"><div><b>→</b>1. Sync in every 15 minutes, or on each change, matched on the CRM applicant ID</div></div>
-      <div class="fbox mid"><h4>Tracker data layer</h4><ul><li><b>Applicants:</b> one row per applicant per intake, built from CRM fields</li><li><b>Stage history:</b> every stage change with its date</li><li><b>Updates:</b> commentary, risk, reason, contact channel</li><li><b>Tasks:</b> owner, due date, done</li><li><b>Pre-arrival checklist</b></li><li><b>Targets</b> by intake and programme</li></ul></div>
+      <div class="fbox mid"><h4>Tracker data layer</h4><ul><li><b>Applicants:</b> one row per applicant per intake, built from CRM fields</li><li><b>Admissions and aid history:</b> every stage and status change with its date</li><li><b>Updates:</b> commentary, risk, reason, contact channel</li><li><b>Tasks:</b> owner, due date, done</li><li><b>Pre-arrival checklist</b></li><li><b>Targets</b> by intake and programme</li></ul></div>
       <div class="farrow"><div><b>→</b>2. Each team member sees their own applicants and tasks</div><div><b>←</b>3. Notes, tasks and stage changes written back to the CRM</div></div>
       <div class="fbox"><h4>Team and notifications</h4><ul><li>Signed in with work account</li><li>Recruiters see their caseload</li><li>Lead sees everyone</li><li>New task: email to the assignee, sent by the CRM's email service</li><li>Daily digest of tasks due</li></ul></div>
     </div>
@@ -786,8 +838,9 @@ function viewQuality(){
       <tr><td>High school, school type, fee level</td><td>Linked school record</td><td>CRM to tracker</td></tr>
       <tr><td>Programme, intake</td><td>Application record</td><td>CRM to tracker</td></tr>
       <tr><td>Stage and date entered</td><td>Application stage and its change history</td><td>Both ways: CRM is the source; a stage change logged in the tracker is pushed back</td></tr>
-      <tr><td>Place reserved</td><td>Deposit payment marked paid</td><td>CRM to tracker</td></tr>
-      <tr><td>Funding route, aid status</td><td>Financial aid application</td><td>CRM to tracker</td></tr>
+      <tr><td>Admission decision, conditions</td><td>Admissions decision on the application</td><td>CRM to tracker</td></tr>
+      <tr><td>Offer acceptance, payment status</td><td>Admissions Portal: accept, defer or decline; first tuition instalment</td><td>CRM to tracker</td></tr>
+      <tr><td>Aid requested, aid stage, FIT status, aid decision, award, acceptance</td><td>Financial aid application and Financial Aid Office decision</td><td>CRM to tracker</td></tr>
       <tr><td>Recruiter</td><td>Record owner</td><td>CRM to tracker</td></tr>
       <tr><td>Update: comment, risk, reason, channel</td><td>Activity or note on the student</td><td>Tracker to CRM</td></tr>
       <tr><td>Task: next action, owner, due date, done</td><td>Task on the student, which triggers the email</td><td>Tracker to CRM</td></tr>
@@ -797,10 +850,14 @@ function viewQuality(){
   </div>
   <div class="card" style="margin-top:18px"><h3>Email outbox</h3><p class="k">Emails the tracker has queued in this browser. In this prototype nothing is actually sent: in production the CRM's email service sends them.</p>${mail.length?`<div class="scroll"><table class="mini"><thead><tr><th>Sent</th><th>To</th><th>Subject</th><th>From</th></tr></thead><tbody>${mail.slice(0,30).map(m=>`<tr><td>${fmt(m.date)}</td><td>${esc(m.to)}<div class="reason">${esc(m.email)}</div></td><td>${esc(m.subject)}</td><td>${esc(m.from)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="reason">No emails yet. Open an applicant, add a task for a colleague, and it appears here and in their inbox.</p>`}</div>
   <div class="card" style="margin-top:18px"><h3>How each number is counted</h3><dl class="defs">
-    <dt>Stages</dt><dd>${STAGES.map(esc).join(" → ")}. Closed outcomes: ${CLOSED.map(esc).join(", ")}. Financial Aid Review applies only to applicants who asked for aid.</dd>
-    <dt>Places reserved</dt><dd>Active applicants at Place Reserved or Ready to Enrol. A full scholarship covers the deposit, so a scholar counts once the award is accepted.</dd>
-    <dt>Ready to Enrol</dt><dd>Place reserved and every pre-arrival item done or not needed: passport, equivalence certificate, U1 student permit, health insurance, accommodation, flight.</dd>
-    <dt>Offers</dt><dd>Anyone who has ever reached Offer Made, conditional or unconditional, including those who later withdrew. Conversion is offers to places reserved.</dd>
+    <dt>Two connected workflows</dt><dd>Admissions and financial aid are tracked separately on the same applicant record. Every applicant goes through admissions. Only applicants who request aid have a financial aid workflow.</dd>
+    <dt>Admission stages<span class="conf ok">Published by ALU</span></dt><dd>${STAGES.map(esc).join(" → ")}. Registered, More About You (academic and ID documents), Finances (expected contribution) and the admissions review follow ALU's published application journey. Closed outcomes: ${CLOSED.map(esc).join(", ")}.</dd>
+    <dt>Admission decisions<span class="conf ok">Published by ALU</span></dt><dd>Admitted (firm offer), Conditionally Admitted (requirements to complete before matriculation), Preliminary Offer (results not issued by NESA: cleared by an Equivalence certificate), Waitlisted, Rejected.</dd>
+    <dt>Financial aid stages<span class="conf ok">Published by ALU</span></dt><dd>${AID_STAGES.map(esc).join(" → ")}. The financial calculator decides eligibility to apply for a grant or scholarship. The FIT Challenge is a timed stage of the financial aid application. Aid decisions: Offered, Waitlisted, Declined, or Not eligible at the calculator.</dd>
+    <dt>Aid decision timing<span class="conf as">Assumption</span></dt><dd>ALU publishes that a Preliminary Offer holder gets no aid decision until the Equivalence certificate is in. The tracker also assumes no aid decision before an offer, and that aid applicants wait for their aid decision before paying.</dd>
+    <dt>Seats reserved<span class="conf ok">Published by ALU</span></dt><dd>Active applicants at Seat Reserved or Ready to Enrol. A seat is reserved by paying the first tuition instalment in the Admissions Portal. Scholarship recipients pay no tuition and sign a scholarship contract instead, recorded as "Covered by scholarship".</dd>
+    <dt>Ready to Enrol</dt><dd>Seat reserved and every matriculation item done or not needed: documents approved on the portal, Equivalence certificate if applicable, passport and police clearance (international), U1 student permit (international), health insurance (all students), campus life selection.</dd>
+    <dt>Offers</dt><dd>"Offer made" counts Admitted, Conditionally Admitted and Preliminary Offer. Offer-to-seat rates use firm or conditional offers only as the denominator, because a Preliminary Offer cannot pay until it is converted.</dd>
     <dt>Intake</dt><dd>The intake the applicant is aiming for. An application not complete by the intake deadline rolls over to the next intake and is marked as rolled over, so it is never lost.</dd>
     <dt>Who sees what</dt><dd>Each person signs in. Recruiters and teams see the applicants they own or hold an open task on, plus their own tasks and scorecard row. The Enrollment Lead sees everyone. Targets and pipeline insights are team-wide. In production this is enforced on the server by the person's work account, not by the page.</dd>
     <dt>Notifications</dt><dd>The bell shows three kinds: a Mention when someone types @ and your name in an update or task, a Task when one is assigned to you, and an Update when anyone else logs on an applicant you look after.</dd>
@@ -808,9 +865,9 @@ function viewQuality(){
     <dt>Tasks</dt><dd>Every next action is a task. It stays open until someone marks it done or logs a newer next action, which closes it automatically. Completing a task without setting a new one puts the applicant in the "missing next action" list.</dd>
     <dt>Contact attempts</dt><dd>Unanswered contacts in a row since the applicant was last reached. Two or more shows in red. At three, the record shows the unresponsive playbook.</dd>
     <dt>Overdue and stale</dt><dd>Overdue: the latest next action is past its due date. Stale: no update of any kind for more than 14 days.</dd>
-    <dt>Need follow-up now</dt><dd>A score of 4 or more: overdue +3, high risk +3 (medium +1), stale +2, offer or aid stage +2, live intake with an open offer or pending pre-arrival item +1, no action or owner +1.</dd>
+    <dt>Need follow-up now</dt><dd>A score of 4 or more: overdue +3, high risk +3 (medium +1), stale +2, holds an offer without a reserved seat +2, live intake with an open offer or pending pre-arrival item +1, no action or owner +1.</dd>
   </dl></div>
-  <div class="card" style="margin-top:18px"><h3>Rules on every new update</h3><p class="k">A comment is required. Medium or high risk needs a reason. A next action needs an owner and a due date. Stage changes are dated automatically.</p></div>
+  <div class="card" style="margin-top:18px"><h3>Rules on every new update</h3><p class="k">A comment is required. Medium or high risk needs a reason. A next action needs an owner and a due date. Stage and status changes are dated and logged automatically. A seat can only be reserved with a firm or conditional offer and a recorded payment. "Covered by scholarship" needs a full scholarship award. An aid decision cannot be recorded while the applicant has no offer or holds a Preliminary Offer.</p></div>
   <div class="card" style="margin-top:18px"><h3>Demo data</h3><p class="k">You have added ${added.length} update${added.length===1?"":"s"}, ${xt.length} task${xt.length===1?"":"s"} and ${Object.keys(checks).length} checklist change${Object.keys(checks).length===1?"":"s"} in this browser. Only you can see them.</p><button class="btn small ghost" id="reset">Remove my changes and reset the demo</button></div>`;
 }
 
@@ -832,14 +889,22 @@ function renderDrawer(){
       <div><span>Country</span>${esc(a.country)}, ${esc(a.city)}</div>
       <div><span>Programme</span>${esc(a.programme)}</div>
       <div><span>High school</span>${a.high_school?esc(a.high_school):'<span class="hot">Not recorded</span>'} · ${esc(a.school_type)}, ${esc(a.school_fee.toLowerCase())}</div>
-      <div><span>Funding</span>${esc(a.funding)}${a.aid_status?" · "+esc(a.aid_status):""}</div>
+      <div><span>Funding plan</span>${esc(a.funding)}</div>
       <div><span>Source</span>${esc(a.source)}</div>
       <div><span>Recruiter</span>${esc(a.owner)}</div>
       <div><span>Applied</span>${fmt(a.applied)}</div>
-      <div><span>Current stage</span>${stagePill(a)} ${a.st==="Active"?a.days+" days":""}${a.offer_type?" · "+esc(a.offer_type.toLowerCase())+" offer":""}</div>
+      <div><span>Admission stage</span>${stagePill(a)} ${a.st==="Active"?a.days+" days":""}</div>
     </div>
-    <div class="path">${STAGES.map((s,i)=>`<i class="${i<si?"done":i===si?"now":""}" title="${esc(s)}"></i>`).join("")}</div>
-    <div class="pathl"><span>${esc(S(0))}</span><span>${esc(S(6))}</span></div>
+    <div class="wf"><h4>Admissions <span>${esc(a.st==="Active"?a.cur:a.st)}</span></h4>
+      <div class="path">${STAGES.map((s,i)=>`<i class="${i<si?"done":i===si?"now":""}" title="${esc(s)}"></i>`).join("")}</div>
+      <div class="pathl"><span>${esc(S(0))}</span><span>${esc(S(6))}</span></div>
+      <dl><div><dt>Decision</dt><dd>${esc(a.dec||"Not yet")}${a.decision_date&&a.dec?` · ${fmt(a.decision_date)}`:""}</dd></div><div><dt>Conditions</dt><dd>${esc(a.cond||(a.dec==="Admitted"?"None, firm offer":"–"))}</dd></div>
+      <div><dt>Offer acceptance</dt><dd>${esc(a.acc||"–")}</dd></div><div><dt>Payment</dt><dd>${esc(a.pay||"–")}</dd></div></dl></div>
+    ${a.aid_requested?`<div class="wf"><h4>Financial aid · ${esc(a.aid_type)} <span>${esc(a.aidDec?"Decision: "+a.aidDec:a.aidStage||"Requested")}${a.aidStage==="Under Review"&&!a.aidDec&&a.aidDays!=null?" · "+a.aidDays+" days in review":""}</span></h4>
+      <div class="path">${AID_STAGES.map((s,i)=>{const ai=AID_STAGES.indexOf(a.aidStage);return `<i class="${a.aidDec==="Not eligible"?(i===0?"now":""):i<ai?"done":i===ai?"now":""}" title="${esc(s)}"></i>`}).join("")}</div>
+      <div class="pathl"><span>${esc(AID_STAGES[0])}</span><span>${esc(AID_STAGES[AID_STAGES.length-1])}</span></div>
+      <dl><div><dt>FIT Challenge</dt><dd>${esc(a.fit||"Not reached")}</dd></div><div><dt>Aid decision</dt><dd>${esc(a.aidDec||"Pending")}</dd></div>
+      <div><dt>Award</dt><dd>${esc(a.aidAward||"–")}</dd></div><div><dt>Award acceptance</dt><dd>${esc(a.aidAcc||"–")}</dd></div></dl></div>`:`<div class="wf na"><h4>Financial aid <span>Not requested</span></h4><p class="reason" style="margin:0">${esc(a.funding)}. No financial aid workflow: the applicant moves through admissions and pays the first instalment${a.funding==="Sponsored"?" through the sponsor":""}.</p></div>`}
     ${a.st==="Active"?`<div class="latest"><h3>Latest position · ${fmt(a.L.date)}</h3>
       <div><span class="risk ${a.risk}">${a.risk} risk</span>${a.reason?` · ${esc(a.reason)}`:""}</div>
       <p style="margin:6px 0">${esc(a.L.note)}</p>
@@ -853,6 +918,18 @@ function renderDrawer(){
         <div><label for="u-stage">Stage</label><select id="u-stage">${stageOpts}</select></div>
         <div><label for="u-risk">Risk of dropping out</label><select id="u-risk">${["Low","Medium","High"].map(r=>opt(r,r,a.risk||"Low")).join("")}</select></div>
       </div>
+      <details class="stx"${a.st==="Active"&&a.cur===S(4)?" open":""}><summary>Admissions and financial aid status</summary>
+        <div class="grid2">
+          <div><label for="x-dec">Admission decision</label><select id="x-dec">${opt("","Not yet",a.dec||"")}${DECISIONS.map(d=>opt(d,d,a.dec||"")).join("")}</select></div>
+          <div><label for="x-cond">Conditions</label><select id="x-cond">${opt("","None",a.cond||"")}${["Outstanding","Met","Equivalence certificate outstanding"].map(d=>opt(d,d,a.cond||"")).join("")}</select></div>
+          <div><label for="x-acc">Offer acceptance</label><select id="x-acc">${opt("","Not applicable",a.acc||"")}${["Pending","Accepted","Deferred","Declined"].map(d=>opt(d,d,a.acc||"")).join("")}</select></div>
+          <div><label for="x-pay">Payment</label><select id="x-pay">${opt("","Not applicable",a.pay||"")}${["Not paid","First instalment paid","Covered by scholarship"].map(d=>opt(d,d,a.pay||"")).join("")}</select></div>
+          ${a.aid_requested?`<div><label for="x-as">Aid stage</label><select id="x-as">${AID_STAGES.map(d=>opt(d,d,a.aidStage||"")).join("")}</select></div>
+          <div><label for="x-fit">FIT Challenge</label><select id="x-fit">${opt("","Not reached",a.fit||"")}${["Not started","Completed"].map(d=>opt(d,d,a.fit||"")).join("")}</select></div>
+          <div><label for="x-ad">Aid decision</label><select id="x-ad">${opt("","Pending",a.aidDec||"")}${AID_DECISIONS.map(d=>opt(d,d,a.aidDec||"")).join("")}</select></div>
+          <div><label for="x-aa">Award acceptance</label><select id="x-aa">${opt("","Not applicable",a.aidAcc||"")}${["Pending","Accepted","Declined"].map(d=>opt(d,d,a.aidAcc||"")).join("")}</select></div>
+          <div style="grid-column:1/-1"><label for="x-aw">Award</label><input type="text" id="x-aw" value="${esc(a.aidAward||"")}" placeholder="e.g. Grant: $1,500 a year, or Full scholarship"></div>`:""}
+        </div><div class="hint">Only changed values are saved. Each change is logged in the activity log.</div></details>
       <div class="row"><label for="u-reason">Reason for delay or risk</label><select id="u-reason">${opt("","None",a.st==="Active"?(a.reason||""):"")}${REASONS.map(r=>opt(r,r,a.st==="Active"?a.reason:"")).join("")}</select></div>
       <div class="row"><label for="u-action">Next action</label><input type="text" id="u-action" placeholder="e.g. Call parent about instalment plan" value=""></div>
       <div class="grid2 row">
@@ -884,10 +961,14 @@ function activity(a){
     if(u.action&&u.owner)po=u.owner;
   });
   a.tasks.forEach(t=>{if(t.done&&!t.done.auto)out.push({date:t.done.date,sys:1,o:5000,text:`Task completed by ${t.done.by}: ${t.u.action}`})});
+  const aevs=a.aev.slice().sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
+  aevs.forEach((e,i)=>out.push({date:e.date,sys:1,o:500+i,text:i?`Financial aid stage moved from ${aevs[i-1].stage} to ${e.stage}`:`Financial aid workflow started: ${e.stage}`}));
+  const LBL={dec:"Admission decision",cond:"Offer conditions",acc:"Offer acceptance",pay:"Payment",aidStage:null,fit:"FIT Challenge",aidDec:"Financial aid decision",aidAward:"Aid award",aidAcc:"Award acceptance"};
+  a.ups.forEach((u,i)=>{if(u.set)Object.entries(u.set).forEach(([k,v])=>{if(LBL[k])out.push({date:u.date,sys:1,o:1000+i+.2,text:`${LBL[k]} set to ${v||"none"} by ${u.by}`})})});
   return out.sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.o-x.o);
 }
 function noteLi(u,first){return `<li class="${first?"first":""}">
-      <div class="meta">${fmt(u.date)} · ${esc(u.by||"")} · <span class="tag">${esc(u.stage)}</span>${u.risk&&u.risk!=="Low"?`<span class="risk ${u.risk}">${u.risk}</span>`:""}${u.channel&&u.channel!=="Internal note"?`<span class="ch ${u.outcome==="No answer"?"na":""}">${esc(u.channel)}${u.outcome==="No answer"?" · no answer":""}</span>`:""}${u.added?` · <span class="new">added by you</span>`:""}</div>
+      <div class="meta">${fmt(u.date)} · ${esc(u.by||"")} · <span class="tag">${esc(u.track==="Financial aid"?"Aid: "+(u.aid_stage||u.set&&u.set.aidStage||"update"):u.stage)}</span>${u.risk&&u.risk!=="Low"?`<span class="risk ${u.risk}">${u.risk}</span>`:""}${u.channel&&u.channel!=="Internal note"?`<span class="ch ${u.outcome==="No answer"?"na":""}">${esc(u.channel)}${u.outcome==="No answer"?" · no answer":""}</span>`:""}${u.added?` · <span class="new">added by you</span>`:""}</div>
       <p class="note">${mentionHTML(u.note)}</p>
       ${u.reason?`<div class="reason">Reason: ${esc(u.reason)}</div>`:""}
       ${u.action?`<div class="reason">Next: ${esc(u.action)} · ${esc(u.owner||"no owner")} · due ${fmt(u.due)}</div>`:""}
@@ -934,7 +1015,20 @@ function submitUpdate(e){
   if(!closed&&(!owner||!due))return err.textContent="A next action needs someone responsible and a due date.";
   const a=A.find(x=>x.id===openId);
   if(stage===S(6)&&a.pending)return err.textContent="Finish the pre-arrival checklist before moving to "+S(6)+".";
-  added.push({applicant:openId,date:TODAY,ts:Date.now(),stage,note,reason:reason||null,risk:closed?null:risk,action:closed?null:action,owner:closed?null:owner,due:closed?null:due,by,channel,outcome,added:true});
+  // status changes: only what changed
+  const set={};const val=id=>{const el=document.getElementById(id);return el?el.value.trim():undefined};
+  [["dec","x-dec"],["cond","x-cond"],["acc","x-acc"],["pay","x-pay"],["aidStage","x-as"],["fit","x-fit"],["aidDec","x-ad"],["aidAcc","x-aa"],["aidAward","x-aw"]].forEach(([k,id])=>{const v=val(id);if(v===undefined)return;const cur=a[k]||"";if(v!==cur)set[k]=v||null});
+  const nx={...a,...set};
+  if(stage===S(5)||stage===S(6)){
+    if(!FIRM.includes(nx.dec))return err.textContent="A seat can only be reserved with a firm or conditional offer. A Preliminary Offer must be converted first.";
+    if(!PAID.includes(nx.pay))return err.textContent="Record the payment first: first tuition instalment paid, or covered by scholarship.";
+  }
+  if(nx.pay==="Covered by scholarship"&&nx.aidAward!=="Full scholarship")return err.textContent="Covered by scholarship needs a full scholarship award recorded on the financial aid side.";
+  if(set.aidDec&&set.aidDec!=="Not eligible"&&!FIRM.includes(nx.dec))return err.textContent="ALU does not issue an aid decision while the applicant has no offer or holds a Preliminary Offer. Record the admission decision first.";
+  if(set.dec==="Rejected"&&!closed)return err.textContent="A rejected applicant should be closed: set the stage to Not Admitted.";
+  if(PAID.includes(set.pay)&&!set.acc&&nx.acc!=="Accepted")set.acc="Accepted";
+  const hasSet=Object.keys(set).length>0;
+  added.push({applicant:openId,date:TODAY,ts:Date.now(),stage,note,reason:reason||null,risk:closed?null:risk,action:closed?null:action,owner:closed?null:owner,due:closed?null:due,by,channel,outcome,track:set.aidStage||set.fit||set.aidDec||set.aidAcc||set.aidAward?"Financial aid":"Admissions",set:hasSet?set:undefined,added:true});
   const sent=!closed&&notify(owner,openId,action,due);
   const who=fanout(note+(action?" Next: "+action:""),openId,"update",!closed&&owner!==actor?owner:null,action);
   save();renderDrawer();route(true);toast("Update saved."+(who.length?" Notified "+who.join(", ")+".":"")+(sent?" Email sent to "+owner+".":""));
