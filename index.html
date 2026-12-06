@@ -278,6 +278,11 @@ tbody tr:focus-visible{outline:2px solid var(--slate);outline-offset:-2px}
 .wf dd{margin:0 0 4px;font-weight:500}
 .wf.na{background:var(--panel2)}
 .aidl{font-size:12px;color:var(--mut);margin-top:2px}
+.sstrip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.sstrip>div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+.sstrip span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.sstrip b{display:block;font-size:13px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+@media(max-width:560px){.sstrip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .aidl b{color:var(--ink);font-weight:600}
 details.stx{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:10px}
 details.stx summary{cursor:pointer;font-weight:600;font-size:14px}
@@ -403,10 +408,16 @@ function derive(){
     });
     a.ev=ev;a.cur=stage;a.st=status;a.entered=entered;
     // admissions and financial aid status fields: start from the record, then apply status changes logged in updates
-    const f={dec:a.decision,cond:a.conditions,acc:a.acceptance,pay:a.payment,aidStage:a.aid_stage,fit:a.fit_status,aidDec:a.aid_decision,aidAward:a.aid_award,aidAcc:a.aid_acceptance};
+    if(!a._o)a._o={owner:a.owner,aid_requested:a.aid_requested,aid_type:a.aid_type};
+    a.owner=a._o.owner;a.aid_requested=a._o.aid_requested;a.aid_type=a._o.aid_type;
+    const f={dec:a.decision,cond:a.conditions,acc:a.acceptance,pay:a.payment,aidStage:a.aid_stage,fit:a.fit_status,aidDec:a.aid_decision,aidAward:a.aid_award,aidAcc:a.aid_acceptance,owner:a.owner,aidReq:a.aid_requested?a.aid_type:null};
     const aev=(a.aid_history||[]).slice();let aidEntered=a.aid_stage_entered;
-    (ad[a.id]||[]).forEach(u=>{if(!u.set)return;Object.entries(u.set).forEach(([k,v])=>{if(k==="aidStage"&&v!==f.aidStage){aev.push({stage:v,date:u.date});aidEntered=u.date}f[k]=v})});
-    Object.assign(a,f);a.aev=aev;a.aidDays=a.aidStage?diff(TODAY,aidEntered||TODAY):null;
+    (ad[a.id]||[]).forEach(u=>{if(!u.set)return;u._prev={};Object.entries(u.set).forEach(([k,v])=>{u._prev[k]=f[k]==null?null:f[k];
+      if(k==="aidReq"&&v&&!f.aidStage){f.aidStage=AID_STAGES[0];aev.push({stage:AID_STAGES[0],date:u.date});aidEntered=u.date}
+      if(k==="aidStage"&&v!==f.aidStage){aev.push({stage:v,date:u.date});aidEntered=u.date}f[k]=v})});
+    a.aid_requested=!!f.aidReq;a.aid_type=f.aidReq||null;delete f.aidReq;
+    Object.assign(a,f);
+    a.offerSt=!a.dec?"No offer yet":a.dec==="Rejected"?"No offer":a.dec==="Waitlisted"?"Waitlisted":a.acc==="Accepted"?"Accepted":a.acc==="Declined"||a.st==="Offer Declined"?"Declined":a.acc==="Deferred"?"Deferred":"Awaiting acceptance";a.aev=aev;a.aidDays=a.aidStage?diff(TODAY,aidEntered||TODAY):null;
     const L=[...ups].reverse().find(u=>u.action||u.risk||CLOSED.includes(u.stage))||ups[ups.length-1]||{};
     a.L=L;
     const last=ups[ups.length-1]||{};
@@ -439,6 +450,8 @@ function derive(){
       a.cl={...base,...(checks[a.id]||{})};
     }
     a.pending=a.cl?Object.values(a.cl).filter(v=>v==="Pending").length:0;
+    a.preSt=!a.cl?"Not started (no seat yet)":a.pending?a.pending+" of "+Object.values(a.cl).filter(v=>v!=="Not needed").length+" items open":"Complete";
+    a.readySt=a.st!=="Active"?a.st:stage===S(6)?"Ready to enrol":a.cl&&!a.pending?"Ready: move to "+S(6):"Not ready";
     const jan=a.intake===soonest();
     let p=0;if(status==="Active"){if(a.overdue)p+=3;if(a.stale)p+=2;if(a.risk==="High")p+=3;else if(a.risk==="Medium")p+=1;if(offerOpen(a))p+=2;if(jan&&(offerOpen(a)||(stage===S(5)&&a.pending)))p+=1;if(!a.action||!a.aowner)p+=1}
     a.prio=p;
@@ -511,7 +524,7 @@ function kpis(){
   const wk=Math.max(0,Math.ceil(diff(INTAKES[live].start,TODAY)/7));
   const mt=myOpen().length;
   document.getElementById("kpis").innerHTML=
-   `<button class="kpi" data-go="targets"><b>${rsv}<span style="font-size:18px;color:var(--mut)"> / ${tgt}</span></b><span>${esc(live)} seats reserved · ${wk} weeks to start</span></button>`+
+   `<button class="kpi" data-go="targets"><b>${rsv}<span style="font-size:18px;color:var(--mut)"> / ${tgt}</span></b><span>${esc(live)} seats reserved · ${diff(INTAKES[live].start,TODAY)} days to start</span></button>`+
    `<button class="kpi alert" data-go="followup"><b>${q}</b><span>Need follow-up now${role()==="lead"?"":" (yours)"}</span></button>`+
    `<button class="kpi alert" data-quick="overdue"><b>${od}</b><span>Overdue tasks${role()==="lead"?"":" (yours)"}</span></button>`+
    (role()==="lead"?`<button class="kpi" data-go="applicants"><b>${act.length}</b><span>Active applicants, both intakes</span></button>`:`<button class="kpi" data-go="tasks"><b>${mt}</b><span>Open tasks assigned to you</span></button>`);
@@ -926,8 +939,17 @@ function renderDrawer(){
       <div><span>Funding plan</span>${esc(a.funding)}</div>
       <div><span>Source</span>${esc(a.source)}</div>
       <div><span>Recruiter</span>${esc(a.owner)}</div>
+      <div><span>Record IDs</span>Application ${esc(a.id)} · Person ${esc(a.person_id||"–")}</div>
       <div><span>Applied</span>${fmt(a.applied)}</div>
       <div><span>Admission stage</span>${stagePill(a)} ${a.st==="Active"?a.days+" days":""}</div>
+    </div>
+    <div class="sstrip" aria-label="Status summary">
+      <div><span>Admissions</span><b>${esc(a.st==="Active"?a.cur:a.st)}</b></div>
+      <div><span>Offer</span><b>${esc(a.dec&&a.dec!=="Rejected"?a.dec+" · "+a.offerSt.toLowerCase():a.offerSt)}</b></div>
+      <div><span>Financial aid</span><b>${esc(a.aid_requested?(a.aidDec?a.aidDec+(a.aidAcc?" · "+a.aidAcc.toLowerCase():""):a.aidStage||"Requested"):"Not requested")}</b></div>
+      <div><span>Payment</span><b>${esc(a.pay||(FIRM.includes(a.dec)?"Not paid":"Not due yet"))}</b></div>
+      <div><span>Pre-arrival</span><b class="${a.pending?"hot":""}">${esc(a.preSt)}</b></div>
+      <div><span>Enrolment</span><b>${esc(a.readySt)}</b></div>
     </div>
     <div class="wf"><h4>Admissions <span>${esc(a.st==="Active"?a.cur:a.st)}</span></h4>
       <div class="path">${STAGES.map((s,i)=>`<i class="${i<si?"done":i===si?"now":""}" title="${esc(s)}"></i>`).join("")}</div>
@@ -957,6 +979,8 @@ function renderDrawer(){
           <div><label for="x-dec">Admission decision</label><select id="x-dec">${opt("","Not yet",a.dec||"")}${DECISIONS.map(d=>opt(d,d,a.dec||"")).join("")}</select></div>
           <div><label for="x-cond">Conditions</label><select id="x-cond">${opt("","None",a.cond||"")}${["Outstanding","Met","Equivalence certificate outstanding"].map(d=>opt(d,d,a.cond||"")).join("")}</select></div>
           <div><label for="x-acc">Offer acceptance</label><select id="x-acc">${opt("","Not applicable",a.acc||"")}${["Pending","Accepted","Deferred","Declined"].map(d=>opt(d,d,a.acc||"")).join("")}</select></div>
+          ${role()==="lead"||a.owner===actor?`<div><label for="x-own">Recruiter of record</label><select id="x-own">${RECRUITERS.map(o=>opt(o,o,a.owner)).join("")}</select></div>`:""}
+          ${a.aid_requested?"":`<div><label for="x-req">Financial aid requested</label><select id="x-req">${opt("","No",a.aidReq||"")}${["Grant","Scholarship"].map(d=>opt(d,"Yes: "+d.toLowerCase(),"")).join("")}</select></div>`}
           <div><label for="x-pay">Payment</label><select id="x-pay">${opt("","Not applicable",a.pay||"")}${["Not paid","First instalment paid","Covered by scholarship"].map(d=>opt(d,d,a.pay||"")).join("")}</select></div>
           ${a.aid_requested?`<div><label for="x-as">Aid stage</label><select id="x-as">${AID_STAGES.map(d=>opt(d,d,a.aidStage||"")).join("")}</select></div>
           <div><label for="x-fit">FIT Challenge</label><select id="x-fit">${opt("","Not reached",a.fit||"")}${["Not started","Completed"].map(d=>opt(d,d,a.fit||"")).join("")}</select></div>
@@ -997,8 +1021,8 @@ function activity(a){
   a.tasks.forEach(t=>{if(t.done&&!t.done.auto)out.push({date:t.done.date,sys:1,o:5000,text:`Task completed by ${t.done.by}: ${t.u.action}`})});
   const aevs=a.aev.slice().sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
   aevs.forEach((e,i)=>out.push({date:e.date,sys:1,o:500+i,text:i?`Financial aid stage moved from ${aevs[i-1].stage} to ${e.stage}`:`Financial aid workflow started: ${e.stage}`}));
-  const LBL={dec:"Admission decision",cond:"Offer conditions",acc:"Offer acceptance",pay:"Payment",aidStage:null,fit:"FIT Challenge",aidDec:"Financial aid decision",aidAward:"Aid award",aidAcc:"Award acceptance"};
-  a.ups.forEach((u,i)=>{if(u.set)Object.entries(u.set).forEach(([k,v])=>{if(LBL[k])out.push({date:u.date,sys:1,o:1000+i+.2,text:`${LBL[k]} set to ${v||"none"} by ${u.by}`})})});
+  const LBL={dec:"Admission decision",cond:"Offer conditions",acc:"Offer acceptance",pay:"Payment",aidStage:null,fit:"FIT Challenge",aidDec:"Financial aid decision",aidAward:"Aid award",aidAcc:"Award acceptance",owner:"Recruiter of record",aidReq:"Financial aid requested"};
+  a.ups.forEach((u,i)=>{if(u.set)Object.entries(u.set).forEach(([k,v])=>{if(!LBL[k])return;const pv=u._prev&&u._prev[k]!=null?u._prev[k]:null;out.push({date:u.date,sys:1,o:1000+i+.2,text:`${LBL[k]} changed from ${pv==null?"none":pv} to ${v||"none"} by ${u.by}`})})});
   return out.sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:y.o-x.o);
 }
 function noteLi(u,first){return `<li class="${first?"first":""}">
@@ -1051,7 +1075,9 @@ function submitUpdate(e){
   if(stage===S(6)&&a.pending)return err.textContent="Finish the pre-arrival checklist before moving to "+S(6)+".";
   // status changes: only what changed
   const set={};const val=id=>{const el=document.getElementById(id);return el?el.value.trim():undefined};
-  [["dec","x-dec"],["cond","x-cond"],["acc","x-acc"],["pay","x-pay"],["aidStage","x-as"],["fit","x-fit"],["aidDec","x-ad"],["aidAcc","x-aa"],["aidAward","x-aw"]].forEach(([k,id])=>{const v=val(id);if(v===undefined)return;const cur=a[k]||"";if(v!==cur)set[k]=v||null});
+  [["dec","x-dec"],["cond","x-cond"],["acc","x-acc"],["pay","x-pay"],["aidStage","x-as"],["fit","x-fit"],["aidDec","x-ad"],["aidAcc","x-aa"],["aidAward","x-aw"],["owner","x-own"]].forEach(([k,id])=>{const v=val(id);if(v===undefined)return;const cur=a[k]||"";if(v!==cur)set[k]=v||null});
+  {const rq=val("x-req");if(rq)set.aidReq=rq}
+  if(set.owner===null)delete set.owner;
   const nx={...a,...set};
   if(stage===S(5)||stage===S(6)){
     if(!FIRM.includes(nx.dec))return err.textContent="A seat can only be reserved with a firm or conditional offer. A Preliminary Offer must be converted first.";
@@ -1062,10 +1088,12 @@ function submitUpdate(e){
   if(set.dec==="Rejected"&&!closed)return err.textContent="A rejected applicant should be closed: set the stage to Not Admitted.";
   if(PAID.includes(set.pay)&&!set.acc&&nx.acc!=="Accepted")set.acc="Accepted";
   const hasSet=Object.keys(set).length>0;
-  added.push({applicant:openId,date:TODAY,ts:Date.now(),stage,note,reason:reason||null,risk:closed?null:risk,action:closed?null:action,owner:closed?null:owner,due:closed?null:due,by,channel,outcome,track:set.aidStage||set.fit||set.aidDec||set.aidAcc||set.aidAward?"Financial aid":"Admissions",set:hasSet?set:undefined,added:true});
+  added.push({applicant:openId,date:TODAY,ts:Date.now(),stage,note,reason:reason||null,risk:closed?null:risk,action:closed?null:action,owner:closed?null:owner,due:closed?null:due,by,channel,outcome,track:set.aidStage||set.fit||set.aidDec||set.aidAcc||set.aidAward||set.aidReq?"Financial aid":"Admissions",set:hasSet?set:undefined,added:true});
+  const prevOwner=a.owner;
   const sent=!closed&&notify(owner,openId,action,due);
+  if(set.owner&&set.owner!==actor){notifs.unshift({ts:Date.now()+1,to:set.owner,type:"task",from:actor,applicant:openId,date:TODAY,read:false,text:actor+" made you the recruiter of record for "+a.name+" (previously "+prevOwner+")."});ls.set("-notifs",notifs)}
   const who=fanout(note+(action?" Next: "+action:""),openId,"update",!closed&&owner!==actor?owner:null,action);
-  save();renderDrawer();route(true);toast("Update saved."+(who.length?" Notified "+who.join(", ")+".":"")+(sent?" Email sent to "+owner+".":""));
+  save();renderDrawer();route(true);toast("Update saved."+(who.length?" Notified "+who.join(", ")+".":"")+(sent?" Task email placed in the outbox for "+owner+".":""));
 }
 
 /* ---------- routing & events ---------- */
@@ -1159,7 +1187,7 @@ document.addEventListener("submit",e=>{if(e.target.id==="upd")submitUpdate(e);
     const key="x"+Date.now();xt.push({key,applicant:openId,title,owner,due,by:actor,date:TODAY});ls.set("-xtasks",xt);
     const sent=em&&notify(owner,openId,title,due);
     const who=fanout(title,openId,"task",owner!==actor?owner:null,title);
-    derive();renderDrawer();route(true);toast("Task added."+(who.length?" Notified "+who.join(", ")+".":"")+(sent?" Email sent to "+owner+".":""));}});
+    derive();renderDrawer();route(true);toast("Task added."+(who.length?" Notified "+who.join(", ")+".":"")+(sent?" Task email placed in the outbox for "+owner+".":""));}});
 
 load().catch(err=>{document.getElementById("main").innerHTML='<div class="empty">Could not load the sample data. Please refresh the page.</div>';console.error(err)});
 }
